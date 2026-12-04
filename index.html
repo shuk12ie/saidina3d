@@ -45,8 +45,8 @@
       border: none;
       display: block;
     }
-    /* Butang Terapung Install / Add to Home */
-    #install-bar {
+    /* Bar Butang Terapung (Fullscreen & Install) */
+    #top-action-bar {
       position: fixed;
       top: 12px;
       right: 12px;
@@ -55,12 +55,9 @@
       align-items: center;
       gap: 6px;
     }
-    #btn-install {
-      background: linear-gradient(135deg, #fbbf24, #d97706);
-      color: #0f172a;
-      border: 2px solid #fef08a;
+    .top-pill-btn {
       border-radius: 999px;
-      padding: 7px 14px;
+      padding: 7px 13px;
       font-size: 12px;
       font-weight: 800;
       cursor: pointer;
@@ -70,7 +67,17 @@
       gap: 5px;
       transition: transform 0.15s;
     }
-    #btn-install:active { transform: scale(0.95); }
+    .top-pill-btn:active { transform: scale(0.95); }
+    #btn-fullscreen {
+      background: rgba(15, 23, 42, 0.88);
+      color: #fde68a;
+      border: 2px solid #fbbf24;
+    }
+    #btn-install {
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      color: #0f172a;
+      border: 2px solid #fef08a;
+    }
     #btn-close-install {
       background: rgba(15, 23, 42, 0.85);
       color: #cbd5e1;
@@ -116,10 +123,11 @@
   </style>
 </head>
 <body>
-  <!-- Butang Install / Add to Home -->
-  <div id="install-bar">
-    <button id="btn-install" onclick="triggerInstall()">📲 Install App</button>
-    <button id="btn-close-install" onclick="document.getElementById('install-bar').style.display='none'" title="Tutup">✕</button>
+  <!-- Bar Butang Terapung: Fullscreen & Install -->
+  <div id="top-action-bar">
+    <button id="btn-fullscreen" class="top-pill-btn" onclick="toggleFullscreen()">⛶ Fullscreen</button>
+    <button id="btn-install" class="top-pill-btn" onclick="triggerInstall()">📲 Install App</button>
+    <button id="btn-close-install" onclick="document.getElementById('btn-install').style.display='none'; this.style.display='none';" title="Tutup Install">✕</button>
   </div>
 
   <!-- Modal Panduan Manual (iOS / Safari) -->
@@ -151,7 +159,8 @@
     }
 
     if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
-      document.getElementById('install-bar').style.display = 'none';
+      document.getElementById('btn-install').style.display = 'none';
+      document.getElementById('btn-close-install').style.display = 'none';
     }
 
     let deferredPrompt = null;
@@ -165,7 +174,8 @@
         deferredPrompt.prompt();
         deferredPrompt.userChoice.then((choice) => {
           if (choice.outcome === 'accepted') {
-            document.getElementById('install-bar').style.display = 'none';
+            document.getElementById('btn-install').style.display = 'none';
+            document.getElementById('btn-close-install').style.display = 'none';
           }
           deferredPrompt = null;
         });
@@ -173,6 +183,32 @@
         document.getElementById('ios-modal').style.display = 'flex';
       }
     }
+
+    function toggleFullscreen() {
+      const docEl = document.documentElement;
+      const isFull = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!isFull) {
+        if (docEl.requestFullscreen) {
+          docEl.requestFullscreen().catch(() => {});
+        } else if (docEl.webkitRequestFullscreen) {
+          docEl.webkitRequestFullscreen();
+        }
+      } else {
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      }
+    }
+
+    function updateFsBtn() {
+      const isFull = document.fullscreenElement || document.webkitFullscreenElement;
+      const btn = document.getElementById('btn-fullscreen');
+      if (btn) btn.innerText = isFull ? '⛶ Keluar' : '⛶ Fullscreen';
+    }
+    document.addEventListener('fullscreenchange', updateFsBtn);
+    document.addEventListener('webkitfullscreenchange', updateFsBtn);
   </script>
 </body>
 </html>
