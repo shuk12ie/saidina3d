@@ -4,8 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Saidina 3D" />
   <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#14532d" />
   <title>Saidina 3D - Multiplayer</title>
+
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+
   <style>
     * {
       margin: 0;
@@ -17,6 +25,7 @@
       height: 100%;
       overflow: hidden;
       background-color: #020617;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     }
     iframe {
       position: fixed;
@@ -27,13 +36,134 @@
       border: none;
       display: block;
     }
+    /* Butang Terapung Install / Add to Home */
+    #install-bar {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #btn-install {
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      color: #0f172a;
+      border: 2px solid #fef08a;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.15s;
+    }
+    #btn-install:active { transform: scale(0.95); }
+    #btn-close-install {
+      background: rgba(15, 23, 42, 0.85);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    /* Modal Panduan Add to Home (untuk iOS / Safari / Desktop tanpa prompt automatik) */
+    #ios-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+      backdrop-filter: blur(6px);
+      z-index: 10000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .ios-card {
+      background: #0f172a;
+      border: 1px solid #fbbf24;
+      border-radius: 16px;
+      padding: 20px;
+      max-width: 340px;
+      width: 100%;
+      color: #f8fafc;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+    }
+    .ios-card h3 { color: #fbbf24; margin-bottom: 10px; font-size: 17px; }
+    .ios-card p { font-size: 13px; line-height: 1.5; color: #cbd5e1; margin-bottom: 14px; }
+    .ios-card button {
+      background: #fbbf24; color: #0f172a; border: none;
+      padding: 9px 18px; border-radius: 8px; font-weight: 800; cursor: pointer;
+    }
   </style>
 </head>
 <body>
+  <!-- Butang Install / Add to Home -->
+  <div id="install-bar">
+    <button id="btn-install" onclick="triggerInstall()">📲 Install App</button>
+    <button id="btn-close-install" onclick="document.getElementById('install-bar').style.display='none'" title="Tutup">✕</button>
+  </div>
+
+  <!-- Modal Panduan Manual (iOS / Safari) -->
+  <div id="ios-modal">
+    <div class="ios-card">
+      <h3>📲 Pasang Saidina 3D</h3>
+      <p>
+        Untuk memasang aplikasi ini ke skrin utama (Home Screen):<br><br>
+        <b>Android / Chrome:</b> Tekan menu <b>⋮</b> di penjuru atas dan pilih <b>Add to Home screen / Install app</b>.<br><br>
+        <b>iPhone / Safari:</b> Tekan ikon <b>Share (⬆️)</b> di bawah dan pilih <b>Add to Home Screen</b>.
+      </p>
+      <button onclick="document.getElementById('ios-modal').style.display='none'">Faham</button>
+    </div>
+  </div>
+
   <iframe
     src="https://script.google.com/macros/s/AKfycbwPhw6zpR4IraAGA8uwyc22RSRreA-Mg0Dp9QDPPiB3qMe7-v_bYgSReW1y5xpjajwWEw/exec"
     allow="autoplay; fullscreen"
     allowfullscreen>
   </iframe>
+
+  <script>
+    // Daftar Service Worker untuk sokongan PWA
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+
+    // Sembunyikan butang install jika sudah dibuka dalam mod Standalone (App)
+    if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+      document.getElementById('install-bar').style.display = 'none';
+    }
+
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+    });
+
+    function triggerInstall() {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then((choice) => {
+          if (choice.outcome === 'accepted') {
+            document.getElementById('install-bar').style.display = 'none';
+          }
+          deferredPrompt = null;
+        });
+      } else {
+        document.getElementById('ios-modal').style.display = 'flex';
+      }
+    }
+  </script>
 </body>
 </html>
