@@ -2571,8 +2571,8 @@
       renderer.render(scene, camera);
     }
 
-    /* === ENJIN PEMASA GILIRAN (30 SAAT) & QUICK EMOTES === */
-    const TURN_LIMIT_SEC = 30;
+    /* === ENJIN PEMASA GILIRAN (60 SAAT + AUTO-PAUSE JUAL BELI) & QUICK EMOTES === */
+    const TURN_LIMIT_SEC = 60;
     let turnTimerInterval = null;
     let lastEmoteTs = 0;
 
@@ -2592,6 +2592,14 @@
           return;
         }
 
+        // Bekukan pemasa untuk semua pemain jika ada tawaran jual beli geran sedang menunggu jawapan
+        if (currentRoomData.tradeOffer) {
+          pill.style.display = 'inline-flex';
+          pill.innerText = `⏸️ ${activeP.name}: Jual Beli...`;
+          pill.classList.remove('urgent');
+          return;
+        }
+
         const startTs = currentRoomData.turnStartTime || Date.now();
         const elapsed = Math.floor((Date.now() - startTs) / 1000);
         const rem = Math.max(0, TURN_LIMIT_SEC - elapsed);
@@ -2605,7 +2613,7 @@
           if (turnUid === currentUser.uid) {
             showToast('⏰ Masa tamat! Giliran diserahkan kepada pemain seterusnya.');
             actionEnd();
-          } else if (currentRoomData.hostUid === currentUser.uid && elapsed >= TURN_LIMIT_SEC + 2) {
+          } else if (currentRoomData.hostUid === currentUser.uid && elapsed >= TURN_LIMIT_SEC + 3) {
             forceSkipTurn();
           }
         }
