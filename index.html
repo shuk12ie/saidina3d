@@ -1947,6 +1947,9 @@
       setTimeout(() => {
         const pIdx = r.turnOrder.indexOf(ev.uid);
         animatePawnHops(ev.uid, pIdx, ev.startTile, ev.steps, () => {
+          if (pawnMeshes[ev.uid] && r.players[ev.uid]) {
+            pawnMeshes[ev.uid].userData.target = getPawnWorldPos(r.players[ev.uid].position, pIdx);
+          }
           showLandingPopup(r, ev);
         });
       }, 1600);
@@ -2675,7 +2678,7 @@
 
         // Jangan paksa buah ke petak akhir semasa sedang melompat atau menunggu giliran lompatan event baru
         const isHoppingThisPlayer = activeHop && activeHop.uid === uid;
-        const isPendingEventThisPlayer = r.lastEvent && r.lastEvent.uid === uid && r.lastEvent.ts >= lastEventTs;
+        const isPendingEventThisPlayer = r.lastEvent && r.lastEvent.uid === uid && r.lastEvent.ts > lastEventTs;
 
         if (!isHoppingThisPlayer && !isPendingEventThisPlayer) {
           pawnMeshes[uid].userData.target = getPawnWorldPos(p.position, idx);
