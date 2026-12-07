@@ -680,7 +680,7 @@
       <!-- Panel Bilik Aktif -->
       <div class="panel">
         <div class="panel-head">
-          <h3>🏠 Bilik Aktif (Maksimum 6 Pemain)</h3>
+          <h3>🏠 Bilik Aktif (Maksimum 4 Pemain)</h3>
         </div>
         <div class="create-room-bar" style="flex-wrap:wrap;">
           <input type="text" id="new-room-name" placeholder="Nama Bilik Baru (cth: Bilik Pontian)" maxlength="24" />
@@ -689,6 +689,10 @@
             <option value="1">Mula: 1x</option>
             <option value="2" selected>Mula: 2x (Double)</option>
             <option value="3">Mula: 3x (Triple)</option>
+          </select>
+          <select id="room-economy-scale" title="Mod Ekonomi Bilik" style="padding:8px 10px; border-radius:8px; background:#1e293b; color:#38bdf8; font-weight:700; border:1px solid #334155; font-size:13px;">
+            <option value="1">Mod: Normal</option>
+            <option value="1000" selected>Mod: Jutawan (x1,000)</option>
           </select>
           <button class="btn-buy" onclick="createRoom()">+ Cipta Bilik</button>
         </div>
@@ -921,6 +925,8 @@
     </div>
   </div>
 
+  
+
   <script>
     /* =====================================================================
        TAMPAL KONFIGURASI FIREBASE ANDA DI SINI
@@ -939,7 +945,7 @@
     firebase.initializeApp(FIREBASE_CONFIG);
     const db = firebase.database();
 
-    const MAX_PLAYERS = 6;
+    const MAX_PLAYERS = 4;
     const PLAYER_COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#e67e22'];
     const STARTING_CASH = 15000;
     const JAIL_FINE = 500;
@@ -1328,19 +1334,33 @@
 
     function createRoom() {
       const name = document.getElementById('new-room-name').value.trim() || `Bilik ${currentUser.nickname}`;
-      const salary = Math.max(500, Number(document.getElementById('new-room-salary').value) || 2000);
+      const scale = parseInt(document.getElementById('room-economy-scale')?.value, 10) || 1;
+      const baseSalary = Math.max(500, Number(document.getElementById('new-room-salary').value) || 2000);
+      const salary = baseSalary * scale;
+      const startCash = STARTING_CASH * scale;
       const roomRef = db.ref('rooms').push();
       const roomId = roomRef.key;
       const goBonusMult = parseInt(document.getElementById('room-go-bonus')?.value, 10) || 2;
 
       const initProps = {};
-      BOARD_DATA.forEach(t => { initProps[t.idx] = { ...t, ownerId: '', houses: 0 }; });
+      BOARD_DATA.forEach(t => {
+        initProps[t.idx] = {
+          ...t,
+          price: (t.price || 0) * scale,
+          rent: (t.rent || 0) * scale,
+          houseCost: (t.houseCost || 0) * scale,
+          ownerId: '',
+          houses: 0,
+          mortgaged: false
+        };
+      });
 
       const roomData = {
         name,
         hostUid: currentUser.uid,
         hostName: currentUser.nickname,
         status: 'WAITING',
+        economyScale: scale,
         salary,
         goBonusMult: goBonusMult,
         jackpot: 0,
@@ -1355,7 +1375,7 @@
             name: currentUser.nickname,
             photoURL: currentUser.photoURL || '',
             color: PLAYER_COLORS[0],
-            cash: STARTING_CASH,
+            cash: startCash,
             position: 0,
             inJail: false,
             bankrupt: false,
@@ -1393,13 +1413,14 @@
         const turnOrder = r.turnOrder || Object.keys(players);
         turnOrder.push(currentUser.uid);
 
+        const scale = r.economyScale || 1;
         const updates = {};
         updates['players/' + currentUser.uid] = {
           uid: currentUser.uid,
           name: currentUser.nickname,
           photoURL: currentUser.photoURL || '',
           color: freeColor,
-          cash: STARTING_CASH,
+          cash: STARTING_CASH * scale,
           position: 0,
           inJail: false,
           bankrupt: false,
@@ -1612,13 +1633,14 @@
       const usedColors = Object.values(players).map(p => p.color);
       const freeColor = PLAYER_COLORS.find(c => !usedColors.includes(c)) || '#9b59b6';
       const turnOrder = [...(currentRoomData.turnOrder || Object.keys(players)), 'bot_maya'];
+      const scale = currentRoomData.economyScale || 1;
 
       const updates = {};
       updates['players/bot_maya'] = {
         uid: 'bot_maya',
         name: '🤖 Bot Maya',
         color: freeColor,
-        cash: STARTING_CASH,
+        cash: STARTING_CASH * scale,
         position: 0,
         inJail: false,
         bankrupt: false,
@@ -1648,13 +1670,15 @@
       if (!botCheck || !botCheck.isBot) return;
 
       const r = JSON.parse(JSON.stringify(currentRoomData));
+      const scale = r.economyScale || 1;
+      const jailFine = JAIL_FINE * scale;
       const p = r.players[turnUid];
       let notice = '';
 
-      // 1. Jika dalam penjara & tunai selesa -> Bayar denda RM 500
-      if (p.inJail && p.cash >= 2000) {
-        p.cash -= JAIL_FINE; p.inJail = false; p.doubleSixCount = 0; r.jackpot += JAIL_FINE;
-        notice += `${p.name} bayar denda RM ${JAIL_FINE}. `;
+      // 1. Jika dalam penjara & tunai selesa -> Bayar denda
+      if (p.inJail && p.cash >= 2000 * scale) {
+        p.cash -= jailFine; p.inJail = false; p.doubleSixCount = 0; r.jackpot += jailFine;
+        notice += `${p.name} bayar denda RM ${jailFine.toLocaleString()}. `;
       }
 
       // 2. Baling dadu (FASA 1)
@@ -1700,8 +1724,11 @@
         else if (tile.type === 'CHANCE' || tile.type === 'CHEST') {
           const deck = tile.type === 'CHANCE' ? CARDS_CHANCE : CARDS_CHEST;
           const card = deck[Math.floor(Math.random() * deck.length)];
-          notice += ` Kad: "${card.text}"`;
-          if (card.amount) p.cash += card.amount;
+          const cardText = scale > 1
+            ? card.text.replace(/RM\s?([\d,]+)/g, (_, n) => 'RM ' + (parseInt(n.replace(/,/g, ''), 10) * scale).toLocaleString())
+            : card.text;
+          notice += ` Kad: "${cardText}"`;
+          if (card.amount) p.cash += (card.amount * scale);
           if (card.moveTo !== undefined) { p.position = card.moveTo; if (card.moveTo === 0) { p.laps++; p.cash += r.salary; } }
           if (card.jail) { p.position = 10; p.inJail = true; p.doubleSixCount = 0; }
         } else if (['PROP', 'STATION', 'UTILITY'].includes(tile.type)) {
@@ -1817,6 +1844,9 @@
     }
 
     function actionRoll() {
+      const scale = r.economyScale || 1;
+      const jailFine = JAIL_FINE * scale;
+      
       if (!currentRoomData || currentRoomData.status !== 'ACTIVE') return;
       const turnUid = currentRoomData.turnOrder[currentRoomData.currentTurnIdx];
       if (turnUid !== currentUser.uid || currentRoomData.hasRolled) return;
@@ -1870,8 +1900,11 @@
         } else if (tile.type === 'CHANCE' || tile.type === 'CHEST') {
           const deck = tile.type === 'CHANCE' ? CARDS_CHANCE : CARDS_CHEST;
           const card = deck[Math.floor(Math.random() * deck.length)];
-          notice += ` Kad ${tile.name}: "${card.text}"`;
-          if (card.amount) p.cash += card.amount;
+          const cardText = scale > 1
+            ? card.text.replace(/RM\s?([\d,]+)/g, (_, n) => 'RM ' + (parseInt(n.replace(/,/g, ''), 10) * scale).toLocaleString())
+            : card.text;
+          notice += ` Kad: "${cardText}"`;
+          if (card.amount) p.cash += (card.amount * scale);
           if (card.moveTo !== undefined) { p.position = card.moveTo; if (card.moveTo === 0) { p.laps++; p.cash += r.salary; } }
           if (card.jail) { p.position = 10; p.inJail = true; p.doubleSixCount = 0; }
         } else if (['PROP', 'STATION', 'UTILITY'].includes(tile.type) && tile.ownerId && tile.ownerId !== p.uid) {
@@ -1915,10 +1948,13 @@
     }
 
     function actionPayFine() {
+
       const r = JSON.parse(JSON.stringify(currentRoomData));
+      const scale = r.economyScale || 1;
+      const jailFine = JAIL_FINE * scale;
       const p = r.players[currentUser.uid];
       if (!p.inJail || p.cash < JAIL_FINE) return;
-      p.cash -= JAIL_FINE; p.inJail = false; p.doubleSixCount = 0; r.jackpot += JAIL_FINE;
+      p.cash -= jailFine; p.inJail = false; p.doubleSixCount = 0; r.jackpot += JAIL_FINE;
       SFX.buy();
       db.ref('rooms/' + currentRoomId).set(r);
       showToast('Anda bebas dari Penjara! Sila baling dadu.');
