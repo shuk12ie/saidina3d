@@ -856,6 +856,19 @@
     <div class="landing-card" id="landing-card-content"></div>
   </div>
 
+  <!-- MODAL TAWARAN BELI GERAN MASUK -->
+  <div id="buy-offer-modal" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,0.82); z-index:90; align-items:center; justify-content:center; padding:16px;">
+    <div style="background:#0f172a; border:2px solid #fbbf24; border-radius:16px; width:100%; max-width:340px; padding:18px; color:#f8fafc; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.75);">
+      <div style="font-size:36px; margin-bottom:6px;">🤝</div>
+      <div style="font-size:17px; font-weight:900; color:#fbbf24; margin-bottom:8px;">TAWARAN BELI GERAN!</div>
+      <div id="buy-offer-text" style="font-size:14px; line-height:1.5; color:#e2e8f0; margin-bottom:16px;"></div>
+      <div style="display:flex; gap:10px; justify-content:center;">
+        <button onclick="respondBuyOffer(true)" style="flex:1; padding:10px; border-radius:10px; border:none; background:#16a34a; color:#fff; font-weight:800; cursor:pointer;">✅ Terima</button>
+        <button onclick="respondBuyOffer(false)" style="flex:1; padding:10px; border-radius:10px; border:none; background:#dc2626; color:#fff; font-weight:800; cursor:pointer;">❌ Tolak</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL DADU 3D -->
   <div id="dice-modal">
     <div class="dice-tray">
@@ -2077,11 +2090,11 @@
         waitEl.style.display = 'none';
       }
 
-      // Senarai Pemain
+      // Senarai Pemain (dengan data-player-uid untuk Voice Ring)
       const turnUid = r.turnOrder[r.currentTurnIdx];
       document.getElementById('players-list').innerHTML = r.turnOrder.map(uid => {
         const p = r.players[uid];
-        return `<div class="player-row ${uid === turnUid ? 'active' : ''} ${p.bankrupt ? 'bankrupt' : ''}" style="border-left-color:${p.color}">
+        return `<div class="player-row ${uid === turnUid ? 'active' : ''} ${p.bankrupt ? 'bankrupt' : ''}" data-player-uid="${uid}" style="border-left-color:${p.color}">
           <div><span class="dot" style="background:${p.color}"></span><b>${escapeHtml(p.name)}</b><span class="rnd-tag">R${(p.laps||0)+1}</span>${p.inJail?' 🔒':''}</div>
           <div class="cash">RM ${p.cash.toLocaleString()}</div>
         </div>`;
@@ -2108,15 +2121,21 @@
       const canBuild = isMyTurn && myTile && myTile.type === 'PROP' && myTile.ownerId === me.uid && fullSet && hotelOk && myTile.houses < 5 && me.cash >= myTile.houseCost;
       document.getElementById('btn-build').disabled = !canBuild;
 
-      // Semak jika ada tawaran jual beli geran untuk anda
+      // Semak tawaran JUAL atau TAWAR BELI geran untuk anda
       const tModal = document.getElementById('trade-modal');
-      if (r.tradeOffer && r.tradeOffer.toUid === currentUser.uid) {
-        document.getElementById('trade-offer-desc').innerHTML =
-          `<b>${escapeHtml(r.tradeOffer.fromName)}</b> ingin menjual geran <b>${escapeHtml(r.tradeOffer.propName)}</b> kepada anda.`;
-        document.getElementById('trade-offer-price').innerText = `RM ${Number(r.tradeOffer.price).toLocaleString()}`;
-        tModal.style.display = 'flex';
-      } else {
+      if (r.tradeOffer && r.tradeOffer.type === 'BUY') {
         tModal.style.display = 'none';
+        if (typeof checkIncomingBuyOffer === 'function') checkIncomingBuyOffer(r);
+      } else {
+        if (typeof checkIncomingBuyOffer === 'function') checkIncomingBuyOffer({ tradeOffer: null });
+        if (r.tradeOffer && r.tradeOffer.toUid === currentUser.uid) {
+          document.getElementById('trade-offer-desc').innerHTML =
+            `<b>${escapeHtml(r.tradeOffer.fromName)}</b> ingin menjual geran <b>${escapeHtml(r.tradeOffer.propName)}</b> kepada anda.`;
+          document.getElementById('trade-offer-price').innerText = `RM ${Number(r.tradeOffer.price).toLocaleString()}`;
+          tModal.style.display = 'flex';
+        } else {
+          tModal.style.display = 'none';
+        }
       }
 
       // Jika giliran Bot Maya, pemain manusia pertama (atau Hos manusia) akan gerakkan Bot
@@ -2131,7 +2150,7 @@
       }
     }
 
-    /* === GERAN TANAH (DENGAN GADAI, TEBUS & JUAL KE PEMAIN) === */
+    /* === GERAN TANAH (DENGAN GADAI, TEBUS, JUAL & TAWAR BELI) === */
     let deedUid = '';
     function openDeeds(uid) {
       if (!currentRoomData) return;
@@ -2156,6 +2175,8 @@
             : `<button class="btn-roll" onclick="mortgageProperty(${pr.idx})">🏦 Gadai RM ${mortgageVal}</button>`;
           const sBtn = `<button class="btn-build" onclick="promptSellProperty(${pr.idx})">🤝 Jual</button>`;
           actionBtns = `<div class="deed-actions">${mBtn}${sBtn}</div>`;
+        } else if (!isMine && currentRoomData.status === 'ACTIVE' && (pr.houses || 0) === 0) {
+          actionBtns = `<div class="deed-actions"><button class="btn-buy" onclick="offerToBuyDeed(${pr.idx})">🤝 Tawar Beli</button></div>`;
         }
 
         return `<div class="deed-card">
@@ -2170,6 +2191,7 @@
       }).join('') : `<div style="grid-column:1/-1; text-align:center; padding:24px; color:#94a3b8;">Tiada hartanah lagi.</div>`;
       document.getElementById('deeds-modal').style.display = 'flex';
     }
+    
     function closeDeeds() { document.getElementById('deeds-modal').style.display = 'none'; }
 
     function mortgageProperty(idx) {
@@ -3451,6 +3473,122 @@
           }
         }, 140);
       } catch (e) {}
+    }
+
+    /* =====================================================================
+       SISTEM TAWARAN BELI GERAN DARIPADA PEMAIN LAIN
+       ===================================================================== */
+    function offerToBuyDeed(propIdx) {
+      if (!currentRoomData || !currentRoomId || !currentUser) return;
+      const r = currentRoomData;
+      const prop = r.properties[propIdx];
+      const me = r.players[currentUser.uid];
+
+      if (!prop || !prop.ownerId || prop.ownerId === currentUser.uid) return;
+      if (r.tradeOffer) {
+        showToast('⏳ Ada tawaran jual beli lain sedang berjalan. Sila tunggu sebentar.');
+        return;
+      }
+      if ((prop.houses || 0) > 0) {
+        showToast('🏠 Geran yang sudah ada rumah/hotel tidak boleh dibeli terus.');
+        return;
+      }
+
+      const owner = r.players[prop.ownerId];
+      const defaultOffer = Math.round(prop.price * 1.25);
+      const input = prompt(
+        `Tawar beli geran "${prop.name}" milik ${owner.name}?\n` +
+        `Harga asal: RM ${prop.price.toLocaleString()}\n` +
+        `Tunai anda: RM ${me.cash.toLocaleString()}\n\nMasukkan harga tawaran (RM):`,
+        defaultOffer
+      );
+
+      if (input === null) return;
+      const amount = parseInt(input.replace(/[^0-9]/g, ''), 10);
+      if (!amount || amount <= 0) {
+        showToast('❌ Masukkan jumlah RM yang sah.');
+        return;
+      }
+      if (amount > me.cash) {
+        showToast('❌ Tunai anda tidak mencukupi untuk tawaran ini!');
+        return;
+      }
+
+      const offer = {
+        type: 'BUY',
+        id: 'off_' + Date.now(),
+        fromUid: currentUser.uid,
+        fromName: me.name,
+        toUid: prop.ownerId,
+        toName: owner.name,
+        propIdx: propIdx,
+        propName: prop.name,
+        amount: amount,
+        ts: Date.now()
+      };
+
+      // Hantar tawaran ke Firebase (auto-pause pemasa giliran)
+      db.ref(`rooms/${currentRoomId}/tradeOffer`).set(offer);
+      showToast(`📩 Tawaran RM ${amount.toLocaleString()} dihantar kepada ${owner.name}!`);
+
+      // Jika pemilik ialah BOT -> Bot balas automatik selepas 2 saat
+      if (owner.isBot) {
+        setTimeout(() => {
+          const accept = amount >= Math.round(prop.price * 1.4);
+          executeBuyOfferDecision(offer, accept);
+        }, 2000);
+      }
+    }
+
+    // Semak jika ada tawaran masuk untuk saya (panggil dalam updateGameUI / listener bilik)
+    function checkIncomingBuyOffer(r) {
+      const modal = document.getElementById('buy-offer-modal');
+      if (!modal) return;
+
+      const offer = r.tradeOffer;
+      if (offer && offer.toUid === currentUser.uid) {
+        document.getElementById('buy-offer-text').innerHTML =
+          `<b>${escapeHtml(offer.fromName)}</b> ingin membeli geran <b>${escapeHtml(offer.propName)}</b> milik anda dengan harga:<br>` +
+          `<span style="font-size:20px; font-weight:900; color:#22c55e;">RM ${offer.amount.toLocaleString()}</span>`;
+        modal.style.display = 'flex';
+      } else {
+        modal.style.display = 'none';
+      }
+    }
+
+    function respondBuyOffer(accepted) {
+      if (!currentRoomData || !currentRoomData.tradeOffer) return;
+      executeBuyOfferDecision(currentRoomData.tradeOffer, accepted);
+    }
+
+    function executeBuyOfferDecision(offer, accepted) {
+      if (!currentRoomData || !currentRoomId) return;
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const buyer = r.players[offer.fromUid];
+      const seller = r.players[offer.toUid];
+      const prop = r.properties[offer.propIdx];
+
+      let msg = '';
+      if (accepted && buyer && seller && prop && prop.ownerId === seller.uid && buyer.cash >= offer.amount) {
+        buyer.cash -= offer.amount;
+        seller.cash += offer.amount;
+        prop.ownerId = buyer.uid;
+        msg = `🤝 BERJAYA! ${buyer.name} membeli geran ${prop.name} daripada ${seller.name} (RM ${offer.amount.toLocaleString()}).`;
+      } else {
+        msg = `❌ ${offer.toName} menolak tawaran beli geran ${offer.propName} daripada ${offer.fromName}.`;
+      }
+
+      delete r.tradeOffer;
+      r.turnStartTime = Date.now(); // Reset semula masa giliran selepas selesai rundingan
+      db.ref('rooms/' + currentRoomId).set(r);
+
+      // Maklumkan di Chat Bilik
+      db.ref('room_chats/' + currentRoomId).push({
+        uid: 'SYSTEM',
+        name: '🤝 JUAL BELI',
+        text: msg,
+        time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
+      });
     }
   
   </script>
