@@ -1477,10 +1477,42 @@
       return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
     }
 
+    /* === KEKALKAN SKRIN TELEFON MENYALA (SCREEN WAKE LOCK) === */
+    let wakeLockSentinel = null;
+
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator)) return;
+      try {
+        if (!wakeLockSentinel) {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          wakeLockSentinel.addEventListener('release', () => {
+            wakeLockSentinel = null;
+          });
+        }
+      } catch (err) {
+        console.warn('Wake Lock gagal:', err.message);
+      }
+    }
+
+    function releaseWakeLock() {
+      if (wakeLockSentinel) {
+        wakeLockSentinel.release().catch(() => {});
+        wakeLockSentinel = null;
+      }
+    }
+
+    // Aktifkan semula secara automatik jika pemain bertukar tab/aplikasi dan kembali ke permainan
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && currentRoomId) {
+        requestWakeLock();
+      }
+    });
+
     /* =====================================================================
        3. MASUK BILIK PERMAINAN & REAL-TIME SYNC
        ===================================================================== */
     function enterRoom(roomId) {
+      requestWakeLock();
       currentRoomId = roomId;
       lastEventTs = Date.now();
       lastEmoteTs = Date.now();
@@ -1545,6 +1577,7 @@
       stopTurnTimerLoop();
       enterLounge();
       stopVoiceChat()
+      releaseWakeLock();
     }
 
     function quitGame() {
