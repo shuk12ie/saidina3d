@@ -552,6 +552,96 @@
       margin-right: 5px;
     }
 
+    /* === KAD NASIB / KEPUTUSAN BESAR (SETARA KAD GERAN) === */
+    .fate-card {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 16px;
+      overflow: hidden;
+      width: 100%;
+      max-width: 330px;
+      margin: 0 auto;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.7);
+      border: 3px solid #fbbf24;
+      text-align: center;
+      animation: fatePopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .fate-card.fate-bad {
+      border-color: #ef4444;
+      animation: fateShake 0.55s ease-in-out;
+    }
+    .fate-card.fate-jail {
+      border-color: #3b82f6;
+      animation: fateShake 0.55s ease-in-out, sirenBorder 0.6s infinite alternate;
+    }
+    .fate-header {
+      padding: 16px 14px;
+      color: #ffffff;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+    .fate-icon {
+      font-size: 46px;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+    .fate-type {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    .fate-body {
+      padding: 20px 18px 16px;
+      background: #fffbeb;
+    }
+    .fate-card.fate-bad .fate-body { background: #fef2f2; }
+    .fate-card.fate-jail .fate-body { background: #eff6ff; }
+    .fate-player {
+      font-size: 12px;
+      font-weight: 800;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 8px;
+    }
+    .fate-message {
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.45;
+      color: #0f172a;
+    }
+    .fate-footer {
+      padding: 8px 14px;
+      background: #0f172a;
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 1px;
+    }
+
+    @keyframes fatePopIn {
+      0%   { transform: scale(0.75); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes fateShake {
+      0%, 100% { transform: translateX(0); }
+      15%, 45%, 75% { transform: translateX(-10px) rotate(-1.5deg); }
+      30%, 60%, 90% { transform: translateX(10px) rotate(1.5deg); }
+    }
+    @keyframes sirenBorder {
+      0%   { box-shadow: 0 0 25px rgba(239, 68, 68, 0.85); border-color: #ef4444; }
+      100% { box-shadow: 0 0 25px rgba(59, 130, 246, 0.85); border-color: #3b82f6; }
+    }
+
+    .fate-particle {
+      position: fixed;
+      top: -24px;
+      font-size: 24px;
+      z-index: 75;
+      pointer-events: none;
+      animation: confettiFall linear forwards;
+    }
+
   </style>
 
   <!-- Three.js & Firebase Realtime Database SDK -->
@@ -1923,12 +2013,15 @@
       const tile = r.properties[ev.landedTile];
       const p = r.players[ev.uid];
       const isMe = (ev.uid === currentUser.uid);
-      let bg = tile.group || '#334155', icon = '📍', actions = `<button class="btn-end" onclick="closeLanding()">Tutup</button>`;
+      let actions = `<button class="btn-end" onclick="closeLanding()">Tutup</button>`;
 
-      // Jika mendarat di petak Hartanah, Stesen atau Utiliti -> Papar Kad Surat Hakmilik Rasmi
+      // 1. Petak Hartanah, Stesen atau Utiliti -> Kad Surat Hakmilik Rasmi
       if (['PROP', 'STATION', 'UTILITY'].includes(tile.type)) {
         if (!tile.ownerId && isMe && (p.laps || 0) >= 1 && p.cash >= tile.price) {
           actions = `<button class="btn-buy" onclick="closeLanding(); actionBuy();">🏠 Beli (RM ${tile.price.toLocaleString()})</button><button class="btn-end" onclick="closeLanding()">Langkau</button>`;
+        } else if (tile.ownerId && tile.ownerId !== p.uid) {
+          // Bayar sewa kepada pemain lain -> bunyi sedih ringan
+          playSadOwwwhSFX();
         }
 
         document.getElementById('landing-card-content').innerHTML = `
@@ -1938,25 +2031,32 @@
             <div class="landing-actions">${actions}</div>
           </div>`;
       } else {
-        // Petak lain (Cukai, Nasib, Tabung, Penjara, Mula)
-        if (tile.type === 'TAX') { bg = '#475569'; icon = '🧾'; }
-        else if (tile.type === 'CHANCE') { bg = '#ea580c'; icon = '❓'; }
-        else if (tile.type === 'CHEST') { bg = '#0284c7'; icon = '🎁'; }
+        // 2. Semua Kad Lain (Nasib, Tabung, Cukai, Penjara, Mula) -> Kad Nasib Besar + Animasi & Bunyi
+        const mood = detectFateMood(tile, ev.notice);
+
+        if (mood === 'good') {
+          playPeewitApplauseSFX();
+          spawnFateParticles('good');
+        } else if (mood === 'jail') {
+          playSirenSFX();
+          spawnFateParticles('jail');
+        } else {
+          playSadOwwwhSFX();
+          spawnFateParticles('bad');
+        }
 
         document.getElementById('landing-card-content').innerHTML = `
-          <div class="landing-banner" style="background:${bg};">
-            <div class="landing-icon">${icon}</div>
-            <div class="landing-title">${tile.name}</div>
-          </div>
-          <div class="landing-body">
-            <div class="landing-desc">${ev.notice}</div>
-            <div class="landing-actions">${actions}</div>
+          <div style="padding:12px 12px 14px; background:#0f172a;">
+            ${buildFateCardHTML(tile, ev, mood)}
+            <div class="landing-actions" style="margin-top:12px;">${actions}</div>
           </div>`;
       }
 
       document.getElementById('landing-modal').style.display = 'flex';
-      if (!isMe) setTimeout(closeLanding, 2800);
+      // Kekal 4.5 saat untuk pemain lain supaya semua sempat baca isi kad
+      if (!isMe) setTimeout(closeLanding, 4500);
     }
+    
     function closeLanding() { document.getElementById('landing-modal').style.display = 'none'; }
 
     function renderGameUI(r) {
@@ -2924,6 +3024,173 @@
         gain.connect(ctx.destination);
         noise.start(start);
       }
+    }
+
+    /* === ENJIN BUNYI & ANIMASI UNTUK SEMUA JENIS KAD === */
+    // 1. Nasib Baik: Siulan "Peewit!" + Tepukan Meriah
+    function playPeewitApplauseSFX() {
+      if (typeof SFX === 'undefined' || SFX.muted) return;
+      SFX.init();
+      if (!SFX.ctx) return;
+      const ctx = SFX.ctx;
+      const now = ctx.currentTime;
+
+      // Siulan "Pee-wit!" (naik -> turun -> naik tinggi)
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(950, now);
+      osc.frequency.exponentialRampToValueAtTime(1750, now + 0.16);
+      osc.frequency.setValueAtTime(1250, now + 0.22);
+      osc.frequency.exponentialRampToValueAtTime(2200, now + 0.44);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.18, now + 0.04);
+      gain.gain.setValueAtTime(0.01, now + 0.19);
+      gain.gain.linearRampToValueAtTime(0.20, now + 0.25);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.50);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.52);
+
+      // Diikuti tepukan & fanfare
+      setTimeout(() => {
+        if (typeof playApplauseSFX === 'function') playApplauseSFX();
+      }, 280);
+    }
+
+    // 2. Nasib Buruk / Cukai: Bunyi "Owwwhh..." (Trombon Sedih)
+    function playSadOwwwhSFX() {
+      if (typeof SFX === 'undefined' || SFX.muted) return;
+      SFX.init();
+      if (!SFX.ctx) return;
+      const ctx = SFX.ctx;
+      const now = ctx.currentTime;
+
+      // 4 nota menurun: Wah - Wah - Wah - Waaaaahhh...
+      const notes = [
+        { f1: 311, f2: 300, t: 0.00, d: 0.28 },
+        { f1: 293, f2: 282, t: 0.30, d: 0.28 },
+        { f1: 277, f2: 266, t: 0.60, d: 0.28 },
+        { f1: 261, f2: 196, t: 0.90, d: 0.75 }
+      ];
+
+      notes.forEach(n => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 850;
+
+        osc.frequency.setValueAtTime(n.f1, now + n.t);
+        osc.frequency.exponentialRampToValueAtTime(n.f2, now + n.t + n.d);
+
+        gain.gain.setValueAtTime(0.12, now + n.t);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n.t);
+        osc.stop(now + n.t + n.d + 0.02);
+      });
+    }
+
+    // 3. Masuk Penjara: Siren Polis (Wee-Woo Wee-Woo)
+    function playSirenSFX() {
+      if (typeof SFX === 'undefined' || SFX.muted) return;
+      SFX.init();
+      if (!SFX.ctx) return;
+      const ctx = SFX.ctx;
+      const now = ctx.currentTime;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+
+      osc.frequency.setValueAtTime(650, now);
+      osc.frequency.linearRampToValueAtTime(1150, now + 0.25);
+      osc.frequency.linearRampToValueAtTime(650, now + 0.50);
+      osc.frequency.linearRampToValueAtTime(1150, now + 0.75);
+      osc.frequency.linearRampToValueAtTime(650, now + 1.00);
+
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 1.18);
+    }
+
+    // Zarah Emoji jatuh mengikut mood kad
+    function spawnFateParticles(mood) {
+      if (mood === 'good') {
+        if (typeof spawnConfetti === 'function') spawnConfetti(48);
+        return;
+      }
+      const emojis = (mood === 'jail') ? ['🚔', '🚨', '🔒', '⛓️'] : ['😭', '💸', '🌧️', '😱'];
+      for (let i = 0; i < 18; i++) {
+        const el = document.createElement('div');
+        el.className = 'fate-particle';
+        el.innerText = emojis[Math.floor(Math.random() * emojis.length)];
+        el.style.left = (Math.random() * 94) + 'vw';
+        el.style.animationDuration = (1.6 + Math.random() * 1.4) + 's';
+        el.style.animationDelay = (Math.random() * 0.35) + 's';
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3400);
+      }
+    }
+
+    // Kenal pasti mood kad (good / bad / jail) berdasarkan petak & mesej
+    function detectFateMood(tile, noticeText) {
+      const txt = (noticeText || '').toLowerCase();
+      if (tile.type === 'GOTOJAIL' || txt.includes('masuk penjara') || txt.includes('penjara!')) return 'jail';
+      if (tile.type === 'TAX' || txt.includes('bayar') || txt.includes('denda') || txt.includes('cukai') || txt.includes('rugi') || txt.includes('muflis') || txt.includes('-rm')) return 'bad';
+      if (tile.type === 'FREE' || txt.includes('menang') || txt.includes('gaji') || txt.includes('bonus') || txt.includes('hadiah') || txt.includes('terima') || txt.includes('+rm') || txt.includes('dividen')) return 'good';
+      return (tile.type === 'CHEST') ? 'good' : 'bad';
+    }
+
+    function buildFateCardHTML(tile, ev, mood) {
+      let headerBg = 'linear-gradient(135deg, #f59e0b, #d97706)';
+      let icon = '❓';
+      let title = tile.name || 'KAD NASIB';
+      let footer = 'KAD KEPUTUSAN & NASIB SAIDINA';
+
+      if (mood === 'good') {
+        headerBg = 'linear-gradient(135deg, #16a34a, #059669)';
+        icon = (tile.type === 'FREE') ? '💰' : '🎉';
+        footer = '✨ NASIB BAIK / BONUS ✨';
+      } else if (mood === 'jail') {
+        headerBg = 'linear-gradient(135deg, #1d4ed8, #dc2626)';
+        icon = '🚔';
+        title = 'MASUK PENJARA!';
+        footer = '🚨 AMARAN POLIS SAIDINA 🚨';
+      } else if (mood === 'bad') {
+        headerBg = 'linear-gradient(135deg, #dc2626, #991b1b)';
+        icon = (tile.type === 'TAX') ? '🧾' : '😱';
+        footer = '💸 NASIB KURANG BAIK 💸';
+      }
+
+      const cardClass = mood === 'jail' ? 'fate-jail' : (mood === 'bad' ? 'fate-bad' : 'fate-good');
+
+      return `
+        <div class="fate-card ${cardClass}">
+          <div class="fate-header" style="background:${headerBg};">
+            <div class="fate-icon">${icon}</div>
+            <div class="fate-type">${escapeHtml(title)}</div>
+          </div>
+          <div class="fate-body">
+            <div class="fate-player">Pemain: ${escapeHtml(ev.name || 'Pemain')}</div>
+            <div class="fate-message">${escapeHtml(ev.notice || '')}</div>
+          </div>
+          <div class="fate-footer">${footer}</div>
+        </div>
+      `;
     }
 
     function spawnConfetti(count = 42) {
