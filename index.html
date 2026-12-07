@@ -1776,38 +1776,35 @@
     }
 
     /* =====================================================================
-       5. ANIMASI DADU, LOMPATAN & PAPARAN UI
+       5. ANIMASI DADU 3D, LOMPATAN & PAPARAN UI
        ===================================================================== */
-    const DICE_ROTATIONS = { 1:{x:0,y:0}, 2:{x:0,y:-90}, 3:{x:-90,y:0}, 4:{x:90,y:0}, 5:{x:0,y:90}, 6:{x:0,y:180} };
-
     function handleSyncedEvent(r, ev) {
       SFX.diceRoll();
-      document.getElementById('dice-roller-name').innerText = `🎲 ${ev.name} membaling dadu...`;
-      document.getElementById('dice-result-text').innerText = '...';
-      document.getElementById('die-1').classList.add('spinning');
-      document.getElementById('die-2').classList.add('spinning');
-      document.getElementById('dice-modal').style.display = 'flex';
 
+      // Papar notifikasi ringkas & baling Dadu 3D terus di tengah papan
+      if (typeof showToast === 'function') {
+        showToast(`🎲 ${ev.name} membaling dadu...`);
+      }
+
+      if (ev.d1 && ev.d2 && typeof rollDice3D === 'function') {
+        rollDice3D(ev.d1, ev.d2);
+      }
+
+      // Bunyi dadu mendarat & keputusan selepas dadu selesai melantun (~1.1 saat)
       setTimeout(() => {
-        const d1 = document.getElementById('die-1'), d2 = document.getElementById('die-2');
-        d1.classList.remove('spinning'); d2.classList.remove('spinning');
-        const r1 = DICE_ROTATIONS[ev.d1], r2 = DICE_ROTATIONS[ev.d2];
-        void d1.offsetWidth;
-        d1.style.transform = `rotateX(${r1.x+720}deg) rotateY(${r1.y+720}deg)`;
-        d2.style.transform = `rotateX(${r2.x+720}deg) rotateY(${r2.y+720}deg)`;
-        setTimeout(() => {
-          SFX.diceLand();
-          document.getElementById('dice-result-text').innerText = `${ev.d1} + ${ev.d2} = ${ev.d1 + ev.d2}`;
-        }, 550);
-        setTimeout(() => {
-          document.getElementById('dice-modal').style.display = 'none';
-          d1.style.transform = ''; d2.style.transform = '';
-          const pIdx = r.turnOrder.indexOf(ev.uid);
-          animatePawnHops(ev.uid, pIdx, ev.startTile, ev.steps, () => {
-            showLandingPopup(r, ev);
-          });
-        }, 1450);
-      }, 650);
+        SFX.diceLand();
+        if (typeof showToast === 'function') {
+          showToast(`🎲 ${ev.name}: ${ev.d1} + ${ev.d2} = ${ev.d1 + ev.d2}`);
+        }
+      }, 1100);
+
+      // Mula lompatan pion & papar kad geran/hasil pendaratan
+      setTimeout(() => {
+        const pIdx = r.turnOrder.indexOf(ev.uid);
+        animatePawnHops(ev.uid, pIdx, ev.startTile, ev.steps, () => {
+          showLandingPopup(r, ev);
+        });
+      }, 1600);
     }
 
     /* === JANA PAPARAN KAD SURAT HAKMILIK / TITLE DEED === */
@@ -2217,9 +2214,12 @@
       });
 
       window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
       });
+
+      initDice3D(); // <--- TAMBAH BARIS INI DI SINI (tepat di atas animate())
       animate();
     }
 
@@ -2520,8 +2520,162 @@
       if (!autoFollowCam) applyResponsiveCamera();
     }
 
+    /* =====================================================================
+       NAIK TARAF 3D: DADU 3D MELANTUN & KAMERA AKSI (ACTION CAM)
+       ===================================================================== */
+    let diceMeshes = [];
+    let diceAnim = { active: false, startTime: 0, duration: 1100, d1: 1, d2: 1, targetRot: [] };
+    let camFocusTarget = null; // { pos: THREE.Vector3, lookAt: THREE.Vector3, until: timestamp }
+
+    // Lukis permukaan dadu (1 hingga 6 titik) menggunakan Canvas
+    function createDiceFaceTexture(num) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128; canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      // Latar belakang gading/putih berkilat dengan bingkai lembut
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, 120, 120);
+
+      // Titik (merah untuk 1 & 4 ala dadu klasik, gelap untuk lain)
+      ctx.fillStyle = (num === 1 || num === 4) ? '#dc2626' : '#0f172a';
+      const r = (num === 1) ? 18 : 12;
+      const pos = {
+        1: [[64, 64]],
+        2: [[34, 34], [94, 94]],
+        3: [[34, 34], [64, 64], [94, 94]],
+        4: [[34, 34], [94, 34], [34, 94], [94, 94]],
+        5: [[34, 34], [94, 34], [64, 64], [34, 94], [94, 94]],
+        6: [[34, 30], [94, 30], [34, 64], [94, 64], [34, 98], [94, 98]]
+      };
+      (pos[num] || []).forEach(([x, y]) => {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    // Sudut putaran supaya nombor yang betul menghadap ke ATAS (+Y)
+    // Susunan bahan BoxGeometry: [+X: 3, -X: 4, +Y: 1, -Y: 6, +Z: 2, -Z: 5]
+    function getDiceRotationForNumber(n) {
+      switch (n) {
+        case 1: return new THREE.Euler(0, 0, 0);
+        case 6: return new THREE.Euler(Math.PI, 0, 0);
+        case 2: return new THREE.Euler(-Math.PI / 2, 0, 0);
+        case 5: return new THREE.Euler(Math.PI / 2, 0, 0);
+        case 3: return new THREE.Euler(0, 0, Math.PI / 2);
+        case 4: return new THREE.Euler(0, 0, -Math.PI / 2);
+        default: return new THREE.Euler(0, 0, 0);
+      }
+    }
+
+    function initDice3D() {
+      if (typeof scene === 'undefined' || !scene) return;
+      const faceOrder = [3, 4, 1, 6, 2, 5];
+      const materials = faceOrder.map(n => new THREE.MeshStandardMaterial({
+        map: createDiceFaceTexture(n),
+        roughness: 0.25,
+        metalness: 0.1
+      }));
+
+      const geo = new THREE.BoxGeometry(1.1, 1.1, 1.1);
+      diceMeshes = [];
+
+      for (let i = 0; i < 2; i++) {
+        const die = new THREE.Mesh(geo, materials);
+        die.castShadow = true;
+        die.receiveShadow = true;
+        die.position.set(i === 0 ? -1.0 : 1.0, 0.65, 0);
+        scene.add(die);
+        diceMeshes.push(die);
+      }
+    }
+
+    // Panggil fungsi ini setiap kali ada balingan dadu (d1, d2)
+    function rollDice3D(d1, d2) {
+      if (!diceMeshes.length) initDice3D();
+      diceAnim.active = true;
+      diceAnim.startTime = performance.now();
+      diceAnim.d1 = d1;
+      diceAnim.d2 = d2;
+
+      const r1 = getDiceRotationForNumber(d1);
+      const r2 = getDiceRotationForNumber(d2);
+      // Tambah pusingan penuh (4*PI) supaya nampak melambung & berpusing laju
+      diceAnim.targetRot = [
+        { x: r1.x + Math.PI * 4, y: (Math.random() - 0.5) * 0.8, z: r1.z + Math.PI * 4 },
+        { x: r2.x + Math.PI * 4, y: (Math.random() - 0.5) * 0.8, z: r2.z + Math.PI * 4 }
+      ];
+
+      // Fokuskan Kamera Aksi ke tengah papan selama 1.5 saat
+      focusActionCam(new THREE.Vector3(0, 9.5, 9.5), new THREE.Vector3(0, 0.5, 0), 1500);
+    }
+
+    function focusActionCam(posVec, lookVec, durationMs = 1800) {
+      camFocusTarget = {
+        pos: posVec,
+        lookAt: lookVec,
+        until: performance.now() + durationMs
+      };
+    }
+
+    // Dikemas kini setiap bingkai di dalam animate()
+    function updateDiceAndCamera3D() {
+      const now = performance.now();
+
+      // 1. Animasi lantunan dadu 3D
+      if (diceAnim.active && diceMeshes.length === 2) {
+        const t = Math.min(1, (now - diceAnim.startTime) / diceAnim.duration);
+        // Lengkung lantunan (melambung tinggi, kemudian melantun 2 kali)
+        const bounce = Math.abs(Math.sin(t * Math.PI * 2.5)) * (1 - t) * 4.5;
+        const ease = 1 - Math.pow(1 - t, 3);
+
+        diceMeshes.forEach((die, i) => {
+          const targetX = (i === 0 ? -1.1 : 1.1);
+          const targetZ = (i === 0 ? -0.3 : 0.35);
+          die.position.set(
+            targetX * (0.4 + 0.6 * ease),
+            0.65 + bounce,
+            targetZ + (1 - ease) * (i === 0 ? 2.5 : -2.5)
+          );
+          die.rotation.set(
+            diceAnim.targetRot[i].x * ease,
+            diceAnim.targetRot[i].y * ease,
+            diceAnim.targetRot[i].z * ease
+          );
+        });
+
+        if (t >= 1) {
+          diceAnim.active = false;
+          // Pastikan kedudukan akhir tepat pada permukaan dadu
+          const f1 = getDiceRotationForNumber(diceAnim.d1);
+          const f2 = getDiceRotationForNumber(diceAnim.d2);
+          diceMeshes[0].rotation.set(f1.x, diceAnim.targetRot[0].y, f1.z);
+          diceMeshes[1].rotation.set(f2.x, diceAnim.targetRot[1].y, f2.z);
+        }
+      }
+
+      // 2. Pergerakan lancar Kamera Aksi (tidak menyekat OrbitControls selepas tamat)
+      if (camFocusTarget && typeof camera !== 'undefined' && typeof controls !== 'undefined') {
+        if (now < camFocusTarget.until) {
+          camera.position.lerp(camFocusTarget.pos, 0.08);
+          controls.target.lerp(camFocusTarget.lookAt, 0.1);
+        } else {
+          camFocusTarget = null;
+        }
+      }
+    }
+
     function animate() {
       requestAnimationFrame(animate);
+      updateDiceAndCamera3D();
       controls.update();
 
       if (activeHop) {
