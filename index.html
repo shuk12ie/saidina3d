@@ -1633,6 +1633,8 @@
 
     function runBotMayaTurn() {
       if (!currentRoomId || !currentRoomData || currentRoomData.status !== 'ACTIVE') return;
+      if (currentRoomData.hasRolled) return; // Elak baling dua kali semasa menunggu Fasa 2
+
       const turnUid = currentRoomData.turnOrder[currentRoomData.currentTurnIdx];
       const botCheck = currentRoomData.players[turnUid];
       if (!botCheck || !botCheck.isBot) return;
@@ -1647,7 +1649,7 @@
         notice += `${p.name} bayar denda RM ${JAIL_FINE}. `;
       }
 
-      // 2. Baling dadu
+      // 2. Baling dadu (FASA 1)
       const d1 = Math.floor(Math.random() * 6) + 1;
       const d2 = Math.floor(Math.random() * 6) + 1;
       const total = d1 + d2;
@@ -1661,12 +1663,15 @@
         else { stayedInJail = true; notice += ` Masih dalam Penjara.`; }
       } else if (isDoubleSix) {
         p.doubleSixCount = (p.doubleSixCount || 0) + 1;
-        if (p.doubleSixCount >= 3) { p.position = 10; p.inJail = true; p.doubleSixCount = 0; wentToJail = true; notice += ` 😱 Nombor kawin 3 kali berturut-turut -> Masuk Penjara!`; }
+        if (p.doubleSixCount >= 3) {
+          p.position = 10; p.inJail = true; p.doubleSixCount = 0; wentToJail = true;
+          notice += ` 😱 Nombor kawin 3 kali berturut-turut -> Masuk Penjara!`;
+        }
       } else {
         p.doubleSixCount = 0;
       }
 
-      // 3. Pergerakan & kesan petak
+      // 3. Pergerakan & kesan petak wajib (Cukai, Tabung, Kad, Sewa)
       if (!stayedInJail && !wentToJail) {
         if (startTile + total >= 40) { p.laps = (p.laps || 0) + 1; p.cash += r.salary; notice += ` +Gaji RM ${r.salary}!`; }
         p.position = (startTile + total) % 40;
@@ -1690,10 +1695,42 @@
               p.cash -= rentDue; owner.cash += rentDue;
               notice += ` Bayar sewa RM ${rentDue} kepada ${owner.name}.`;
             }
-          } else if (!tile.ownerId && (p.laps || 0) >= 1 && p.cash - tile.price >= 1500) {
-            // Bot Maya beli hartanah (Pusingan 2+)
-            p.cash -= tile.price; tile.ownerId = p.uid;
-            notice += ` 🏠 ${p.name} membeli ${tile.name}!`;
+          }
+        }
+      }
+
+      const steps = (stayedInJail || wentToJail) ? 0 : total;
+      r.hasRolled = true;
+      r.lastEvent = {
+        ts: Date.now(), uid: p.uid, name: p.name, d1, d2, startTile,
+        steps, landedTile: p.position, stayedInJail, wentToJail, notice
+      };
+      r.turnStartTime = Date.now();
+      db.ref('rooms/' + currentRoomId).set(r);
+
+      // FASA 2: Tunggu animasi dadu (1.6s) + lompatan pion selesai, baru Maya beli/bina & tamat giliran
+      const waitMs = 2000 + (steps * 220);
+      clearTimeout(window._mayaFinishTimer);
+      window._mayaFinishTimer = setTimeout(() => {
+        finishBotMayaTurn(turnUid, isDoubleSix, stayedInJail, wentToJail);
+      }, waitMs);
+    }
+
+    function finishBotMayaTurn(turnUid, isDoubleSix, stayedInJail, wentToJail) {
+      if (!currentRoomId || !currentRoomData || currentRoomData.status !== 'ACTIVE') return;
+      if (currentRoomData.turnOrder[currentRoomData.currentTurnIdx] !== turnUid) return;
+
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const p = r.players[turnUid];
+      if (!p) return;
+
+      // 1. Keputusan beli hartanah / bina rumah (selepas pion sudah mendarat)
+      if (!stayedInJail && !wentToJail && !p.inJail) {
+        const tile = r.properties[p.position];
+        if (tile && ['PROP', 'STATION', 'UTILITY'].includes(tile.type)) {
+          if (!tile.ownerId && (p.laps || 0) >= 1 && p.cash - tile.price >= 1500) {
+            p.cash -= tile.price;
+            tile.ownerId = p.uid;
             r.lastCelebration = {
               ts: Date.now(),
               type: 'BUY',
@@ -1701,13 +1738,12 @@
               text: `telah membeli geran ${tile.name} (RM ${tile.price.toLocaleString()})!`
             };
           } else if (tile.type === 'PROP' && tile.ownerId === p.uid && tile.houses < 5) {
-            // Bot Maya bina rumah/hotel jika lengkap set warna
             const fullSet = ownsFullColorSet(r.properties, p.uid, tile.group);
             const hotelOk = (tile.houses < 4) || canUpgradeToHotel(r.properties, p.uid, tile.group);
             if (fullSet && hotelOk && p.cash - tile.houseCost >= 2500) {
-              p.cash -= tile.houseCost; tile.houses += 1;
+              p.cash -= tile.houseCost;
+              tile.houses += 1;
               const isHotel = (tile.houses === 5);
-              notice += ` 🏗️ ${p.name} bina ${isHotel ? 'HOTEL' : 'rumah'} di ${tile.name}!`;
               r.lastCelebration = {
                 ts: Date.now(),
                 type: isHotel ? 'HOTEL' : 'HOUSE',
@@ -1717,19 +1753,25 @@
             }
           }
         }
-
-        if (p.cash < 0) {
-          p.bankrupt = true;
-          Object.values(r.properties).forEach(pr => { if (pr.ownerId === p.uid) { pr.ownerId = ''; pr.houses = 0; pr.mortgaged = false; } });
-          notice += ` ${p.name} MUFLIS!`;
-        }
       }
 
-      // 4. Semak pemenang & tukar giliran
+      // 2. Semak muflis
+      if (p.cash < 0) {
+        p.bankrupt = true;
+        Object.values(r.properties).forEach(pr => {
+          if (pr.ownerId === p.uid) { pr.ownerId = ''; pr.houses = 0; pr.mortgaged = false; }
+        });
+      }
+
+      // 3. Semak pemenang & tukar giliran
       const alive = Object.values(r.players).filter(x => !x.bankrupt);
       if (alive.length === 1) {
-        r.status = 'FINISHED'; r.winner = alive[0].name; notice = `🏆 ${r.winner} MENANG!`;
-      } else if (!(isDoubleSix && !p.inJail && !p.bankrupt)) {
+        r.status = 'FINISHED';
+        r.winner = alive[0].name;
+      } else if (isDoubleSix && !p.inJail && !p.bankrupt) {
+        // Nombor kawin -> Maya dapat baling sekali lagi
+        r.hasRolled = false;
+      } else {
         p.doubleSixCount = 0;
         let next = (r.currentTurnIdx + 1) % r.turnOrder.length;
         let guard = 0;
@@ -1740,14 +1782,7 @@
         r.hasRolled = false;
       }
 
-      r.lastEvent = {
-        ts: Date.now(), uid: p.uid, name: p.name, d1, d2, startTile,
-        steps: (stayedInJail || wentToJail) ? 0 : total,
-        landedTile: p.position, stayedInJail, wentToJail, notice
-      };
-
       r.turnStartTime = Date.now();
-
       db.ref('rooms/' + currentRoomId).set(r);
     }
 
