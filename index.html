@@ -1976,7 +1976,8 @@
         ? roomData.players[prop.ownerId].name
         : 'Bank (Belum Dimiliki)';
 
-      const mortgageVal = Math.round((prop.price || 0) / 2);
+      const mortgageVal = Math.round((prop.price || 0) * 0.5);
+      const redeemVal = Math.round((prop.price || 0) * 0.55);
 
       // Kira bilangan tanah dalam set warna yang sama dimiliki pemilik (untuk serlahkan baris aktif)
       let ownedInGroup = 0;
@@ -1992,14 +1993,14 @@
       if (prop.type === 'PROP') {
         const s = getDeedRentSchedule(prop);
         const rows = [
-          { label: '1 Tanah / Land',   val: s.land1,  active: prop.ownerId && h === 0 && ownedInGroup === 1 },
-          { label: '2 Tanah / Land',   val: s.land2,  active: prop.ownerId && h === 0 && ownedInGroup === 2 },
-          { label: '3 Tanah / Land',   val: s.land3,  active: prop.ownerId && h === 0 && ownedInGroup >= 3 },
-          { label: '1 Rumah / House',  val: s.house1, active: h === 1 },
-          { label: '2 Rumah / Houses', val: s.house2, active: h === 2 },
-          { label: '3 Rumah / Houses', val: s.house3, active: h === 3 },
-          { label: '4 Rumah / Houses', val: s.house4, active: h === 4 },
-          { label: 'Hotel',            val: s.hotel,  active: h === 5 }
+          { label: '1 Tanah / Land',   val: s.land1,  active: !prop.mortgaged && prop.ownerId && h === 0 && ownedInGroup === 1 },
+          { label: '2 Tanah / Land',   val: s.land2,  active: !prop.mortgaged && prop.ownerId && h === 0 && ownedInGroup === 2 },
+          { label: '3 Tanah / Land',   val: s.land3,  active: !prop.mortgaged && prop.ownerId && h === 0 && ownedInGroup >= 3 },
+          { label: '1 Rumah / House',  val: s.house1, active: !prop.mortgaged && h === 1 },
+          { label: '2 Rumah / Houses', val: s.house2, active: !prop.mortgaged && h === 2 },
+          { label: '3 Rumah / Houses', val: s.house3, active: !prop.mortgaged && h === 3 },
+          { label: '4 Rumah / Houses', val: s.house4, active: !prop.mortgaged && h === 4 },
+          { label: 'Hotel',            val: s.hotel,  active: !prop.mortgaged && h === 5 }
         ];
         rowsHtml = rows.map(r => `
           <tr class="${r.active ? 'active-tier' : ''}">
@@ -2010,12 +2011,16 @@
       } else {
         // Untuk Stesen / Utiliti
         rowsHtml = `
-          <tr class="active-tier">
+          <tr class="${prop.mortgaged ? '' : 'active-tier'}">
             <td>Sewa Asas / Base Rent</td>
             <td>RM ${(prop.rent || 0).toLocaleString()}</td>
           </tr>
         `;
       }
+
+      const mortgagedBanner = prop.mortgaged
+        ? `<div style="background:#dc2626; color:#fff; font-weight:900; font-size:11px; text-align:center; padding:5px 8px; border-radius:6px; margin-bottom:8px; letter-spacing:0.5px;">🏦 GERAN SEDANG DIGADAI (TIADA SEWA)</div>`
+        : '';
 
       return `
         <div class="deed-card">
@@ -2024,14 +2029,16 @@
             <div class="deed-sub">Pemilik: ${escapeHtml(ownerName)}</div>
           </div>
           <div class="deed-body">
+            ${mortgagedBanner}
             <div class="deed-rent-title">SEWA / RENT</div>
             <table class="deed-table">
               <tbody>${rowsHtml}</tbody>
             </table>
-            <div class="deed-meta">
+            <div class="deed-meta" style="flex-wrap:wrap; gap:6px;">
               <span>Harga: RM ${(prop.price || 0).toLocaleString()}</span>
               ${prop.houseCost ? `<span>Bina: RM ${prop.houseCost.toLocaleString()}</span>` : ''}
-              <span>Gadai: RM ${mortgageVal.toLocaleString()}</span>
+              <span>🏦 Gadai: RM ${mortgageVal.toLocaleString()}</span>
+              <span>🔓 Tebus: RM ${redeemVal.toLocaleString()}</span>
             </div>
           </div>
           <div class="deed-footer">
@@ -2202,8 +2209,10 @@
         return `<div class="deed-card">
           <div class="deed-banner" style="background:${pr.group}">${pr.name}</div>
           <div class="deed-body">
-            <div class="deed-stat rent-now"><span>Sewa</span><span>RM ${rent}</span></div>
+            <div class="deed-stat rent-now"><span>Sewa</span><span>RM ${rent.toLocaleString()}</span></div>
             <div class="deed-stat"><span>Rumah</span><span>${pr.houses===5?'HOTEL':pr.houses}</span></div>
+            <div class="deed-stat"><span>Nilai Gadaian</span><span style="color:#fbbf24; font-weight:800;">RM ${mortgageVal.toLocaleString()}</span></div>
+            <div class="deed-stat"><span>Tebus (+10%)</span><span style="color:#94a3b8;">RM ${redeemVal.toLocaleString()}</span></div>
             ${pr.mortgaged ? '<div class="mortgaged-badge">DIGADAI (TIADA SEWA)</div>' : ''}
             ${actionBtns}
           </div>
@@ -2215,38 +2224,59 @@
     function closeDeeds() { document.getElementById('deeds-modal').style.display = 'none'; }
 
     function mortgageProperty(idx) {
+      if (!currentRoomData || !currentRoomId || !currentUser) return;
       const r = JSON.parse(JSON.stringify(currentRoomData));
-      const p = r.players[currentUser.uid];
-      const tile = r.properties[idx];
-      if (!tile || tile.ownerId !== p.uid || tile.mortgaged) return;
-      if (tile.houses > 0) { showToast('Tidak boleh gadai tanah yang masih ada rumah/hotel!'); return; }
+      const pr = r.properties[idx];
+      const me = r.players[currentUser.uid];
+      if (!pr || pr.ownerId !== currentUser.uid || pr.mortgaged) return;
 
-      const val = Math.round(tile.price * 0.5);
-      tile.mortgaged = true;
-      p.cash += val;
-      SFX.buy();
-      db.ref('rooms/' + currentRoomId).set(r).then(() => {
-        showToast(`🏦 ${tile.name} digadai! Anda terima RM ${val.toLocaleString()}.`);
-        openDeeds(currentUser.uid);
+      if ((pr.houses || 0) > 0) {
+        showToast('🏠 Anda mesti jual/kosongkan rumah terlebih dahulu sebelum menggadai geran ini!');
+        return;
+      }
+
+      const mortgageVal = Math.round(pr.price * 0.5);
+      pr.mortgaged = true;
+      me.cash += mortgageVal;
+
+      db.ref('rooms/' + currentRoomId).set(r);
+      db.ref('room_chats/' + currentRoomId).push({
+        uid: 'SYSTEM',
+        name: '🏦 BANK SAIDINA',
+        text: `${me.name} telah menggadai geran ${pr.name} dan menerima RM ${mortgageVal.toLocaleString()}.`,
+        time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
       });
+
+      showToast(`🏦 Geran ${pr.name} digadai (+RM ${mortgageVal.toLocaleString()})`);
+      setTimeout(() => openDeeds(currentUser.uid), 250);
     }
 
     function unmortgageProperty(idx) {
+      if (!currentRoomData || !currentRoomId || !currentUser) return;
       const r = JSON.parse(JSON.stringify(currentRoomData));
-      const p = r.players[currentUser.uid];
-      const tile = r.properties[idx];
-      if (!tile || tile.ownerId !== p.uid || !tile.mortgaged) return;
+      const pr = r.properties[idx];
+      const me = r.players[currentUser.uid];
+      if (!pr || pr.ownerId !== currentUser.uid || !pr.mortgaged) return;
 
-      const cost = Math.round(tile.price * 0.55);
-      if (p.cash < cost) { showToast(`Tunai tidak cukup! Perlukan RM ${cost.toLocaleString()}.`); return; }
+      const redeemVal = Math.round(pr.price * 0.55);
+      if (me.cash < redeemVal) {
+        showToast(`❌ Tunai tidak cukup! Perlukan RM ${redeemVal.toLocaleString()} untuk menebus.`);
+        return;
+      }
 
-      tile.mortgaged = false;
-      p.cash -= cost;
-      SFX.buy();
-      db.ref('rooms/' + currentRoomId).set(r).then(() => {
-        showToast(`🔓 ${tile.name} berjaya ditebus (RM ${cost.toLocaleString()})!`);
-        openDeeds(currentUser.uid);
+      pr.mortgaged = false;
+      me.cash -= redeemVal;
+
+      db.ref('rooms/' + currentRoomId).set(r);
+      db.ref('room_chats/' + currentRoomId).push({
+        uid: 'SYSTEM',
+        name: '🏦 BANK SAIDINA',
+        text: `${me.name} telah menebus semula geran ${pr.name} (RM ${redeemVal.toLocaleString()}).`,
+        time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
       });
+
+      showToast(`🔓 Geran ${pr.name} berjaya ditebus (-RM ${redeemVal.toLocaleString()})`);
+      setTimeout(() => openDeeds(currentUser.uid), 250);
     }
 
     function promptSellProperty(idx) {
