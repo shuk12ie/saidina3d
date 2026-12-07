@@ -869,6 +869,26 @@
     </div>
   </div>
 
+  <!-- MODAL PILIHAN TUKAR GERAN + TAMBAH DUIT -->
+  <div id="swap-setup-modal" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,0.85); z-index:92; align-items:center; justify-content:center; padding:16px;">
+    <div style="background:#0f172a; border:2px solid #38bdf8; border-radius:16px; width:100%; max-width:360px; padding:18px; color:#f8fafc; box-shadow:0 20px 50px rgba(0,0,0,0.75);">
+      <div style="font-size:17px; font-weight:900; color:#38bdf8; margin-bottom:10px; text-align:center;">🔄 TUKAR GERAN</div>
+      <div id="swap-target-info" style="background:#1e293b; padding:10px; border-radius:10px; font-size:13px; margin-bottom:12px;"></div>
+
+      <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:4px;">Pilih Geran Milik Anda Untuk Ditukar:</label>
+      <select id="swap-my-prop" onchange="updateSwapSuggestion()" style="width:100%; padding:10px; border-radius:8px; background:#1e293b; color:#fff; border:1px solid #475569; margin-bottom:12px; font-size:13px;"></select>
+
+      <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:4px;">Tambah Duit Tunai (RM) — pilihan jika nilai kurang:</label>
+      <input id="swap-topup-input" type="number" min="0" step="50" value="0" style="width:100%; padding:10px; border-radius:8px; background:#1e293b; color:#22c55e; font-weight:800; border:1px solid #475569; margin-bottom:6px; font-size:15px;" />
+      <div id="swap-diff-hint" style="font-size:11px; color:#fbbf24; margin-bottom:14px;"></div>
+
+      <div style="display:flex; gap:10px;">
+        <button onclick="submitSwapOffer()" style="flex:1; padding:10px; border-radius:10px; border:none; background:#0284c7; color:#fff; font-weight:800; cursor:pointer;">📩 Hantar Tawaran</button>
+        <button onclick="closeSwapModal()" style="padding:10px 14px; border-radius:10px; border:none; background:#334155; color:#fff; font-weight:700; cursor:pointer;">Batal</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL DADU 3D -->
   <div id="dice-modal">
     <div class="dice-tray">
@@ -2123,7 +2143,7 @@
 
       // Semak tawaran JUAL atau TAWAR BELI geran untuk anda
       const tModal = document.getElementById('trade-modal');
-      if (r.tradeOffer && r.tradeOffer.type === 'BUY') {
+      if (r.tradeOffer && (r.tradeOffer.type === 'BUY' || r.tradeOffer.type === 'SWAP')) {
         tModal.style.display = 'none';
         if (typeof checkIncomingBuyOffer === 'function') checkIncomingBuyOffer(r);
       } else {
@@ -2176,7 +2196,7 @@
           const sBtn = `<button class="btn-build" onclick="promptSellProperty(${pr.idx})">🤝 Jual</button>`;
           actionBtns = `<div class="deed-actions">${mBtn}${sBtn}</div>`;
         } else if (!isMine && currentRoomData.status === 'ACTIVE' && (pr.houses || 0) === 0) {
-          actionBtns = `<div class="deed-actions"><button class="btn-buy" onclick="offerToBuyDeed(${pr.idx})">🤝 Tawar Beli</button></div>`;
+          actionBtns = `<div class="deed-actions"><button class="btn-buy" onclick="offerToBuyDeed(${pr.idx})">🤝 Beli</button><button class="btn-roll" onclick="openSwapModal(${pr.idx})">🔄 Tukar</button></div>`;
         }
 
         return `<div class="deed-card">
@@ -3540,25 +3560,150 @@
       }
     }
 
-    // Semak jika ada tawaran masuk untuk saya (panggil dalam updateGameUI / listener bilik)
+    /* === SISTEM TUKAR GERAN + TAMBAH DUIT === */
+    let activeSwapTargetIdx = null;
+
+    function openSwapModal(targetPropIdx) {
+      if (!currentRoomData || !currentUser) return;
+      const r = currentRoomData;
+      const targetProp = r.properties[targetPropIdx];
+      if (!targetProp || !targetProp.ownerId || targetProp.ownerId === currentUser.uid) return;
+      if (r.tradeOffer) {
+        showToast('⏳ Ada tawaran jual beli lain sedang berjalan.');
+        return;
+      }
+      if ((targetProp.houses || 0) > 0) {
+        showToast('🏠 Geran yang sudah ada rumah/hotel tidak boleh ditukar.');
+        return;
+      }
+
+      // Cari geran milik saya yang belum ada rumah/hotel
+      const myProps = Object.values(r.properties).filter(
+        pr => pr.ownerId === currentUser.uid && (pr.houses || 0) === 0
+      );
+      if (!myProps.length) {
+        showToast('❌ Anda tiada geran kosong (tanpa rumah) untuk ditukar.');
+        return;
+      }
+
+      activeSwapTargetIdx = targetPropIdx;
+      const owner = r.players[targetProp.ownerId];
+      document.getElementById('swap-target-info').innerHTML =
+        `Geran Diingini: <b>${escapeHtml(targetProp.name)}</b> (Milik ${escapeHtml(owner.name)})<br>` +
+        `Nilai Asal: <b style="color:#fbbf24;">RM ${targetProp.price.toLocaleString()}</b>`;
+
+      // Susun geran saya mengikut nilai paling hampir dengan geran sasaran
+      myProps.sort((a, b) => Math.abs(a.price - targetProp.price) - Math.abs(b.price - targetProp.price));
+
+      document.getElementById('swap-my-prop').innerHTML = myProps.map(pr => {
+        const diff = targetProp.price - pr.price;
+        const tag = diff === 0 ? '(Sama Nilai)' : (diff > 0 ? `(Kurang RM ${diff.toLocaleString()})` : `(Lebih RM ${Math.abs(diff).toLocaleString()})`);
+        return `<option value="${pr.idx}">${escapeHtml(pr.name)} — RM ${pr.price.toLocaleString()} ${tag}</option>`;
+      }).join('');
+
+      updateSwapSuggestion();
+      document.getElementById('swap-setup-modal').style.display = 'flex';
+    }
+
+    function updateSwapSuggestion() {
+      if (!currentRoomData || activeSwapTargetIdx === null) return;
+      const targetProp = currentRoomData.properties[activeSwapTargetIdx];
+      const myIdx = parseInt(document.getElementById('swap-my-prop').value, 10);
+      const myProp = currentRoomData.properties[myIdx];
+      if (!targetProp || !myProp) return;
+
+      const diff = targetProp.price - myProp.price;
+      const topUpInput = document.getElementById('swap-topup-input');
+      const hint = document.getElementById('swap-diff-hint');
+
+      if (diff > 0) {
+        topUpInput.value = diff;
+        hint.innerText = `💡 Cadangan: Tambah RM ${diff.toLocaleString()} untuk menyamakan nilai geran.`;
+      } else if (diff === 0) {
+        topUpInput.value = 0;
+        hint.innerText = `✅ Nilai geran sama! Anda boleh tukar terus (RM 0) atau tambah duit sebagai pemanis.`;
+      } else {
+        topUpInput.value = 0;
+        hint.innerText = `⭐ Nilai geran anda lebih tinggi RM ${Math.abs(diff).toLocaleString()} daripada geran sasaran.`;
+      }
+    }
+
+    function closeSwapModal() {
+      document.getElementById('swap-setup-modal').style.display = 'none';
+      activeSwapTargetIdx = null;
+    }
+
+    function submitSwapOffer() {
+      if (!currentRoomData || !currentRoomId || activeSwapTargetIdx === null) return;
+      const r = currentRoomData;
+      const targetProp = r.properties[activeSwapTargetIdx];
+      const myIdx = parseInt(document.getElementById('swap-my-prop').value, 10);
+      const myProp = r.properties[myIdx];
+      const me = r.players[currentUser.uid];
+      const owner = r.players[targetProp.ownerId];
+      const topUp = Math.max(0, parseInt(document.getElementById('swap-topup-input').value, 10) || 0);
+
+      if (topUp > me.cash) {
+        showToast('❌ Tunai anda tidak mencukupi untuk jumlah tambah duit ini!');
+        return;
+      }
+
+      const offer = {
+        type: 'SWAP',
+        id: 'swap_' + Date.now(),
+        fromUid: currentUser.uid,
+        fromName: me.name,
+        toUid: targetProp.ownerId,
+        toName: owner.name,
+        propIdx: targetProp.idx,
+        propName: targetProp.name,
+        propPrice: targetProp.price,
+        myPropIdx: myProp.idx,
+        myPropName: myProp.name,
+        myPropPrice: myProp.price,
+        amount: topUp,
+        ts: Date.now()
+      };
+
+      closeSwapModal();
+      db.ref(`rooms/${currentRoomId}/tradeOffer`).set(offer);
+      showToast(`🔄 Tawaran tukar ${myProp.name} ↔ ${targetProp.name} dihantar kepada ${owner.name}!`);
+
+      // Jika pemilik ialah BOT -> Bot nilai secara automatik selepas 2 saat
+      if (owner.isBot) {
+        setTimeout(() => {
+          const totalOfferedValue = myProp.price + topUp;
+          const accept = totalOfferedValue >= Math.round(targetProp.price * 1.1);
+          executeBuyOfferDecision(offer, accept);
+        }, 2000);
+      }
+    }
+
+    // Semak tawaran BELI atau TUKAR masuk untuk saya
     function checkIncomingBuyOffer(r) {
       const modal = document.getElementById('buy-offer-modal');
       if (!modal) return;
 
       const offer = r.tradeOffer;
-      if (offer && offer.toUid === currentUser.uid) {
-        document.getElementById('buy-offer-text').innerHTML =
-          `<b>${escapeHtml(offer.fromName)}</b> ingin membeli geran <b>${escapeHtml(offer.propName)}</b> milik anda dengan harga:<br>` +
-          `<span style="font-size:20px; font-weight:900; color:#22c55e;">RM ${offer.amount.toLocaleString()}</span>`;
+      if (offer && offer.toUid === currentUser.uid && (offer.type === 'BUY' || offer.type === 'SWAP')) {
+        if (offer.type === 'SWAP') {
+          const topUpText = offer.amount > 0
+            ? `<br>+ Tambah Tunai: <b style="color:#22c55e;">RM ${offer.amount.toLocaleString()}</b>`
+            : `<br><span style="color:#94a3b8; font-size:12px;">(Tukar suka sama suka tanpa tambah duit)</span>`;
+          document.getElementById('buy-offer-text').innerHTML =
+            `<b>${escapeHtml(offer.fromName)}</b> ingin <b>BERTUKAR GERAN</b> dengan anda:<br><br>` +
+            `Anda Beri: <b style="color:#f87171;">${escapeHtml(offer.propName)}</b> (RM ${Number(offer.propPrice).toLocaleString()})<br>` +
+            `Anda Dapat: <b style="color:#38bdf8;">${escapeHtml(offer.myPropName)}</b> (RM ${Number(offer.myPropPrice).toLocaleString()})` +
+            topUpText;
+        } else {
+          document.getElementById('buy-offer-text').innerHTML =
+            `<b>${escapeHtml(offer.fromName)}</b> ingin membeli geran <b>${escapeHtml(offer.propName)}</b> milik anda dengan harga:<br>` +
+            `<span style="font-size:20px; font-weight:900; color:#22c55e;">RM ${offer.amount.toLocaleString()}</span>`;
+        }
         modal.style.display = 'flex';
       } else {
         modal.style.display = 'none';
       }
-    }
-
-    function respondBuyOffer(accepted) {
-      if (!currentRoomData || !currentRoomData.tradeOffer) return;
-      executeBuyOfferDecision(currentRoomData.tradeOffer, accepted);
     }
 
     function executeBuyOfferDecision(offer, accepted) {
@@ -3569,20 +3714,37 @@
       const prop = r.properties[offer.propIdx];
 
       let msg = '';
-      if (accepted && buyer && seller && prop && prop.ownerId === seller.uid && buyer.cash >= offer.amount) {
-        buyer.cash -= offer.amount;
-        seller.cash += offer.amount;
-        prop.ownerId = buyer.uid;
-        msg = `🤝 BERJAYA! ${buyer.name} membeli geran ${prop.name} daripada ${seller.name} (RM ${offer.amount.toLocaleString()}).`;
+      if (offer.type === 'SWAP') {
+        const myProp = r.properties[offer.myPropIdx];
+        if (accepted && buyer && seller && prop && myProp &&
+            prop.ownerId === seller.uid && myProp.ownerId === buyer.uid &&
+            buyer.cash >= (offer.amount || 0)) {
+          if (offer.amount > 0) {
+            buyer.cash -= offer.amount;
+            seller.cash += offer.amount;
+          }
+          prop.ownerId = buyer.uid;
+          myProp.ownerId = seller.uid;
+          const extra = offer.amount > 0 ? ` + RM ${offer.amount.toLocaleString()}` : '';
+          msg = `🔄 TUKAR BERJAYA! ${buyer.name} menukar ${myProp.name}${extra} dengan ${prop.name} milik ${seller.name}.`;
+        } else {
+          msg = `❌ ${offer.toName} menolak tawaran tukar geran ${offer.propName} daripada ${offer.fromName}.`;
+        }
       } else {
-        msg = `❌ ${offer.toName} menolak tawaran beli geran ${offer.propName} daripada ${offer.fromName}.`;
+        if (accepted && buyer && seller && prop && prop.ownerId === seller.uid && buyer.cash >= offer.amount) {
+          buyer.cash -= offer.amount;
+          seller.cash += offer.amount;
+          prop.ownerId = buyer.uid;
+          msg = `🤝 BERJAYA! ${buyer.name} membeli geran ${prop.name} daripada ${seller.name} (RM ${offer.amount.toLocaleString()}).`;
+        } else {
+          msg = `❌ ${offer.toName} menolak tawaran beli geran ${offer.propName} daripada ${offer.fromName}.`;
+        }
       }
 
       delete r.tradeOffer;
-      r.turnStartTime = Date.now(); // Reset semula masa giliran selepas selesai rundingan
+      r.turnStartTime = Date.now();
       db.ref('rooms/' + currentRoomId).set(r);
 
-      // Maklumkan di Chat Bilik
       db.ref('room_chats/' + currentRoomId).push({
         uid: 'SYSTEM',
         name: '🤝 JUAL BELI',
@@ -3590,6 +3752,13 @@
         time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
       });
     }
+
+    function respondBuyOffer(accepted) {
+      if (!currentRoomData || !currentRoomData.tradeOffer) return;
+      executeBuyOfferDecision(currentRoomData.tradeOffer, accepted);
+    }
+
+    
   
   </script>
 </body>
