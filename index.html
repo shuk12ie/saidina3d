@@ -1844,14 +1844,15 @@
     }
 
     function actionRoll() {
-      const scale = r.economyScale || 1;
-      const jailFine = JAIL_FINE * scale;
+
       
       if (!currentRoomData || currentRoomData.status !== 'ACTIVE') return;
       const turnUid = currentRoomData.turnOrder[currentRoomData.currentTurnIdx];
       if (turnUid !== currentUser.uid || currentRoomData.hasRolled) return;
 
       const r = JSON.parse(JSON.stringify(currentRoomData));
+      const scale = r.economyScale || 1;
+      const jailFine = JAIL_FINE * scale;
       const p = r.players[currentUser.uid];
       const d1 = Math.floor(Math.random() * 6) + 1;
       const d2 = Math.floor(Math.random() * 6) + 1;
