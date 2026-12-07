@@ -800,6 +800,7 @@
         <button class="btn-sm" onclick="toggleEmotePanel()" title="Reaksi Pantas (Emote)">😄</button>
         <button id="btn-mute" class="btn-sm" onclick="toggleMute()" title="Kesan Bunyi">🔊</button>
         <button class="btn-icon" id="btn-voice" onclick="openVoiceRoom()" title="Bilik Suara (Mic)">🎙️</button>
+        <button class="btn-icon" id="btn-owner-labels" onclick="toggleOwnerLabels()" title="Papar / Sorok Nama Pemilik Geran">🏷️</button>
       </div>
     </div>
   </div>
@@ -2676,6 +2677,57 @@
       scene.add(g);
     }
 
+    /* === TOGOL LABEL NAMA PEMILIK DI ATAS GERAN PAPAN 3D === */
+    let showOwnerLabels = false;
+
+    function toggleOwnerLabels() {
+      showOwnerLabels = !showOwnerLabels;
+      const btn = document.getElementById('btn-owner-labels');
+      if (btn) {
+        btn.style.background = showOwnerLabels ? '#0284c7' : '';
+        btn.style.boxShadow = showOwnerLabels ? '0 0 10px rgba(56, 189, 248, 0.7)' : '';
+      }
+      if (currentRoomData) sync3DObjects(currentRoomData);
+      if (typeof showToast === 'function') {
+        showToast(showOwnerLabels ? '🏷️ Nama pemilik geran DIPAPARKAN di papan.' : '🏷️ Nama pemilik geran DISOROKKAN.');
+      }
+    }
+
+    function createOwnerLabelSprite(ownerName, colorVal) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const hex = '#' + new THREE.Color(colorVal).getHexString();
+
+      // Latar kapsul gelap separuh lutsinar
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = hex;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(6, 8, 244, 48, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      // Teks nama pemilik (potong jika terlalu panjang)
+      const shortName = (ownerName || 'Pemain').length > 13
+        ? ownerName.slice(0, 12) + '…'
+        : (ownerName || 'Pemain');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(shortName, 128, 33);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.35, 0.34, 1);
+      return sprite;
+    }
+
     function sync3DObjects(r) {
       if (!scene) return;
       // Buang token 3D pemain yang sudah Quit dari bilik
@@ -2723,9 +2775,19 @@
       buildingMeshes.forEach(m => scene.remove(m)); buildingMeshes = [];
       Object.values(r.properties).forEach(pr => {
         if (pr.ownerId && r.players[pr.ownerId]) {
+          const owner = r.players[pr.ownerId];
           const pos = getTileCoords(pr.idx);
-          const flag = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.22, 12), new THREE.MeshStandardMaterial({ color: r.players[pr.ownerId].color }));
+          const flag = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.22, 12), new THREE.MeshStandardMaterial({ color: owner.color }));
           flag.position.set(pos.x + 0.35, 0.2, pos.z + 0.35); scene.add(flag); buildingMeshes.push(flag);
+
+          // Papar label nama pemilik di atas geran jika butang 🏷️ diaktifkan
+          if (showOwnerLabels) {
+            const label = createOwnerLabelSprite(owner.name, owner.color);
+            label.position.set(pos.x, pr.houses === 5 ? 1.05 : 0.78, pos.z);
+            scene.add(label);
+            buildingMeshes.push(label);
+          }
+
           if (pr.houses === 5) {
             const ht = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.45), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
             ht.position.set(pos.x, 0.36, pos.z - 0.32); scene.add(ht); buildingMeshes.push(ht);
