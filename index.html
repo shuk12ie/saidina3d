@@ -3,186 +3,2853 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-  <meta name="apple-mobile-web-app-title" content="Saidina 3D" />
-  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Saidina 3D Multiplayer</title>
   <meta name="theme-color" content="#020617" />
-  <title>Saidina 3D - Multiplayer</title>
-
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background-color: #020617;
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; color: #f8fafc; overscroll-behavior: none; }
+
+    /* === SKRIN 1: INTRO & PENDAFTARAN === */
+    #screen-auth {
+      position: fixed; inset: 0; z-index: 100;
+      background:
+        linear-gradient(rgba(15, 23, 42, 0.35), rgba(2, 6, 23, 0.75)),
+        url('https://lh3.googleusercontent.com/d/1V1Val1ZkRZve1YWvlzi2z86_fK1nEsK0') center center / cover no-repeat;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
     }
-    .app-wrapper {
+    .auth-box {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 20px; padding: 28px 24px; width: 100%; max-width: 390px;
+      text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+    }
+    .auth-box h1 { color: #fbbf24; font-size: 28px; letter-spacing: 1px; margin-bottom: 6px; }
+    .auth-box p { color: #94a3b8; font-size: 13px; margin-bottom: 20px; }
+    .auth-box input {
+      width: 100%; padding: 12px 14px; margin-bottom: 10px; border-radius: 10px;
+      border: 1px solid #334155; background: #020617; color: #fff; font-size: 14px;
+    }
+    .auth-box input:focus { outline: none; border-color: #fbbf24; }
+
+    /* === SKRIN 2: LOUNGE (BILIK & CHAT) === */
+    #screen-lounge {
+      position: fixed; inset: 0; z-index: 80; display: none;
+      background: #0f172a; flex-direction: column;
+    }
+    .lounge-header {
+      padding: 12px 16px; background: #1e293b; border-bottom: 1px solid rgba(255,255,255,0.1);
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .lounge-header h2 { color: #fbbf24; font-size: 18px; }
+    .user-pill {
+      font-size: 12px; background: rgba(251,191,36,0.15); color: #fde68a;
+      padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(251,191,36,0.3);
+    }
+    .lounge-body {
+      flex: 1; display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px;
+      padding: 14px; overflow: hidden;
+    }
+    .panel {
+      background: #1e293b; border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .panel-head {
+      padding: 12px 14px; background: rgba(15,23,42,0.6);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .panel-head h3 { font-size: 14px; color: #f8fafc; }
+    .create-room-bar {
+      display: flex; gap: 6px; padding: 10px 14px; background: rgba(2,6,23,0.4);
+      border-bottom: 1px solid rgba(255,255,255,0.06); flex-wrap: wrap;
+    }
+    .create-room-bar input {
+      flex: 1; min-width: 120px; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 13px;
+    }
+    .rooms-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .room-card {
+      background: #0f172a; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px;
+      padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .room-info h4 { font-size: 15px; color: #fbbf24; margin-bottom: 3px; }
+    .room-meta { font-size: 12px; color: #94a3b8; display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge-full { background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 8px; }
+    .badge-play { background: #3b82f6; color: #fff; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 8px; }
+
+    /* === CHATBOX (LOUNGE & DALAM ROOM) === */
+    .chat-messages {
+      flex: 1; overflow-y: auto; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px; font-size: 13px;
+    }
+    .chat-msg {
+      background: rgba(15,23,42,0.7); padding: 7px 10px; border-radius: 10px;
+      line-height: 1.35; word-break: break-word;
+    }
+    .chat-msg.me { background: rgba(251,191,36,0.16); border: 1px solid rgba(251,191,36,0.25); }
+    .chat-msg .sender { font-size: 11px; font-weight: 700; color: #fbbf24; margin-bottom: 2px; }
+    .chat-msg .time { font-size: 10px; color: #64748b; float: right; }
+    .chat-input-bar {
+      display: flex; gap: 6px; padding: 8px 10px; background: rgba(15,23,42,0.85);
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .chat-input-bar input {
+      flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid #334155;
+      background: #020617; color: #fff; font-size: 13px; min-width: 0;
+    }
+
+    /* === SKRIN 3: GAME 3D === */
+    #screen-game { position: fixed; inset: 0; display: none; }
+    #canvas-container { width: 100vw; height: 100vh; position: relative; touch-action: none; }
+
+    #hud-left {
+      position: fixed; top: 12px; left: 12px; width: 265px;
+      display: flex; flex-direction: column; gap: 8px; z-index: 10; pointer-events: none;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.86); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 12px;
+      padding: 10px; pointer-events: auto; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    .brand { font-size: 15px; font-weight: 800; color: #fbbf24; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .brand-actions { display: flex; gap: 4px; }
+    .player-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 8px; border-radius: 8px; margin-top: 5px;
+      background: rgba(255,255,255,0.05); border-left: 4px solid transparent; font-size: 12px;
+    }
+    .player-row.active { background: rgba(251, 191, 36, 0.2); border-color: #fbbf24 !important; }
+    .player-row.bankrupt { opacity: 0.4; text-decoration: line-through; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 5px; flex-shrink: 0; }
+    .cash { font-weight: 700; color: #4ade80; font-size: 12px; white-space: nowrap; }
+    .rnd-tag { font-size: 9px; background: rgba(255,255,255,0.14); color: #fde68a; padding: 1px 4px; border-radius: 4px; margin-left: 4px; }
+
+    /* Bilik Menunggu Overlay */
+    #waiting-banner {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.94); border: 2px solid #fbbf24; border-radius: 18px;
+      padding: 22px 26px; text-align: center; z-index: 25; width: 90%; max-width: 360px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7); display: none;
+    }
+    #waiting-banner h3 { color: #fbbf24; margin-bottom: 8px; }
+    #waiting-banner p { color: #cbd5e1; font-size: 13px; margin-bottom: 14px; }
+
+    /* Chatroom Dalam Room (Kanan) */
+    #room-chat-panel {
+      position: fixed; top: 12px; right: 12px; width: 270px; height: 320px;
+      z-index: 15; display: flex; flex-direction: column;
+      background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; overflow: hidden;
+    }
+
+    #hud-bottom {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 8px; align-items: center; z-index: 12;
+      background: rgba(15, 23, 42, 0.92); padding: 10px 14px; border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(8px);
+    }
+    .btn-group-main, .btn-group-util { display: flex; gap: 8px; align-items: center; }
+
+    button {
+      border: none; border-radius: 10px; padding: 10px 14px; font-weight: 700;
+      cursor: pointer; transition: 0.15s; font-size: 13px; color: #fff; white-space: nowrap;
+    }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-roll { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .btn-buy { background: linear-gradient(135deg, #10b981, #059669); }
+    .btn-build { background: linear-gradient(135deg, #3b82f6, #2563eb); }
+    .btn-fine { background: linear-gradient(135deg, #ef4444, #b91c1c); display: none; }
+    .btn-end { background: linear-gradient(135deg, #64748b, #475569); }
+    .btn-sm { padding: 7px 10px; font-size: 12px; background: rgba(255,255,255,0.12); }
+    .btn-geran { padding: 5px 8px; font-size: 11px; background: linear-gradient(135deg, #0ea5e9, #0284c7); }
+    .btn-danger { padding: 5px 8px; font-size: 11px; background: #dc2626; }
+    .mobile-only { display: none; }
+
+    /* === PEMASA GILIRAN (TURN TIMER 30s) === */
+    #turn-timer-pill {
       position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background-color: #020617;
-    }
-    iframe {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      border: none;
-      display: block;
-    }
-    /* Sembunyikan banner Google hanya pada Desktop supaya skrin telefon tidak terpotong */
-    @media (min-width: 768px) {
-      iframe {
-        top: -28px;
-        height: calc(100% + 28px);
-      }
-    }
-    /* Butang Terapung Ringkas */
-    #top-action-bar {
-      position: fixed;
-      top: 8px;
-      right: 8px;
-      z-index: 9999;
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      opacity: 0.85;
-    }
-    .top-pill-btn {
-      border-radius: 999px;
-      padding: 5px 10px;
-      font-size: 11px;
-      font-weight: 800;
-      cursor: pointer;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
-    }
-    #btn-fullscreen {
-      background: rgba(15, 23, 42, 0.9);
-      color: #fde68a;
+      top: auto;
+      bottom: 108px; /* Dinaikkan daripada 88px supaya jauh dari bar butang bawah */
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.88);
       border: 1.5px solid #fbbf24;
-    }
-    #btn-install {
-      background: linear-gradient(135deg, #fbbf24, #d97706);
-      color: #0f172a;
-      border: 1.5px solid #fef08a;
-    }
-    #btn-close-bar {
-      background: rgba(15, 23, 42, 0.9);
-      color: #cbd5e1;
-      border: 1px solid rgba(148, 163, 184, 0.45);
-      border-radius: 50%;
-      width: 22px;
-      height: 22px;
-      font-size: 10px;
-      cursor: pointer;
-    }
-    #ios-modal {
-      position: fixed;
-      inset: 0;
-      background: rgba(2, 6, 23, 0.82);
-      backdrop-filter: blur(6px);
-      z-index: 10000;
+      color: #fde68a;
+      padding: 4px 14px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 13px;
+      z-index: 18;
       display: none;
       align-items: center;
-      justify-content: center;
-      padding: 16px;
+      gap: 6px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+      white-space: nowrap;
+      pointer-events: none;
     }
-    .ios-card {
-      background: #0f172a;
-      border: 1px solid #fbbf24;
-      border-radius: 16px;
-      padding: 20px;
-      max-width: 340px;
+    @media (max-width: 600px) {
+      #turn-timer-pill {
+        bottom: 148px; /* Dinaikkan daripada 118px untuk skrin telefon */
+        font-size: 12px;
+        padding: 3px 12px;
+      }
+    }
+    #turn-timer-pill.urgent {
+      border-color: #ef4444; background: rgba(127, 29, 29, 0.92); color: #fecaca;
+      animation: timerPulse 0.6s infinite alternate;
+    }
+    @keyframes timerPulse { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.08); } }
+
+    /* === PANEL & ANIMASI QUICK EMOTES === */
+    #emote-panel {
+      position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 999px; padding: 6px 10px; z-index: 22;
+      display: none; align-items: center; gap: 6px; box-shadow: 0 10px 28px rgba(0,0,0,0.6);
+    }
+    .emote-btn {
+      font-size: 22px; padding: 4px 8px; border-radius: 50%; background: rgba(255,255,255,0.08);
+      transition: transform 0.15s;
+    }
+    .emote-btn:hover { transform: scale(1.25); background: rgba(251, 191, 36, 0.25); }
+
+    .floating-emote {
+      position: fixed; bottom: 130px; z-index: 55; pointer-events: none;
+      display: flex; flex-direction: column; align-items: center;
+      animation: floatUpEmote 2.6s ease-out forwards;
+    }
+    .floating-emote .em-icon { font-size: 46px; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.6)); }
+    .floating-emote .em-name {
+      font-size: 11px; font-weight: 800; background: rgba(15, 23, 42, 0.85);
+      color: #fde68a; padding: 2px 8px; border-radius: 999px; border: 1px solid #fbbf24;
+      margin-top: -4px; white-space: nowrap;
+    }
+    @keyframes floatUpEmote {
+      0%   { opacity: 0; transform: translateY(20px) scale(0.5); }
+      15%  { opacity: 1; transform: translateY(-20px) scale(1.15); }
+      80%  { opacity: 1; transform: translateY(-190px) scale(1); }
+      100% { opacity: 0; transform: translateY(-250px) scale(0.9); }
+    }
+
+    #bgm-panel {
+      position: fixed; bottom: 74px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(251, 191, 36, 0.4);
+      border-radius: 12px; padding: 8px 14px; z-index: 20;
+      display: none; align-items: center; gap: 10px; font-size: 12px; color: #fde68a;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+    }
+    #bgm-panel input[type="range"] { width: 110px; accent-color: #fbbf24; cursor: pointer; }
+    .btn-active-toggle { background: rgba(251, 191, 36, 0.28) !important; border: 1px solid #fbbf24 !important; }
+
+    #toast {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; border: 1px solid #fbbf24; color: #fef3c7;
+      padding: 9px 18px; border-radius: 16px; font-weight: 600; font-size: 13px;
+      z-index: 60; display: none; box-shadow: 0 8px 25px rgba(0,0,0,0.5); text-align: center;
+      max-width: 90vw;
+    }
+
+    /* === MODAL GERAN TANAH & PERISTIWA PETAK === */
+    #deeds-modal, #landing-modal, #dice-modal {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center;
+      z-index: 50; padding: 14px;
+    }
+    .deeds-box {
+      background: #0f172a; border: 1px solid rgba(255,255,255,0.18); border-radius: 16px;
+      width: 100%; max-width: 600px; max-height: 84vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .deeds-header { padding: 12px 16px; background: #1e293b; display: flex; justify-content: space-between; align-items: center; }
+    .deeds-header h2 { font-size: 16px; color: #fbbf24; }
+    .deeds-tabs { display: flex; gap: 6px; padding: 8px 12px; background: #162033; overflow-x: auto; }
+    .deed-tab { padding: 5px 10px; border-radius: 999px; font-size: 12px; background: rgba(255,255,255,0.08); color: #cbd5e1; }
+    .deed-tab.active { background: rgba(251, 191, 36, 0.2); color: #fef3c7; border: 1px solid #fbbf24; }
+    .deeds-grid { padding: 12px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+    .deed-card { background: #1e293b; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); }
+    .deed-banner { padding: 7px; font-size: 12px; font-weight: 800; color: #fff; text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+    .deed-body { padding: 8px; font-size: 11px; display: flex; flex-direction: column; gap: 4px; }
+    .deed-stat { display: flex; justify-content: space-between; color: #cbd5e1; }
+    .deed-stat.rent-now { color: #4ade80; font-weight: 700; }
+    .mortgaged-badge { background: #dc2626; color: #fff; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; text-align: center; margin-top: 2px; }
+    .deed-actions { display: flex; gap: 4px; margin-top: 6px; }
+    .deed-actions button { flex: 1; padding: 6px 4px; font-size: 11px; border-radius: 6px; }
+
+    .landing-card {
+      width: 100%; max-width: 350px; background: #1e293b; border-radius: 18px; overflow: hidden;
+      border: 2px solid rgba(255,255,255,0.18); box-shadow: 0 25px 60px rgba(0,0,0,0.75);
+    }
+    .landing-banner { padding: 18px; text-align: center; color: #fff; }
+    .landing-icon { font-size: 38px; margin-bottom: 4px; }
+    .landing-title { font-size: 20px; font-weight: 800; }
+    .landing-body { padding: 16px; }
+    .landing-desc { font-size: 13px; color: #e2e8f0; text-align: center; margin-bottom: 12px; background: rgba(15,23,42,0.6); padding: 10px; border-radius: 10px; }
+    .l-row { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,0.04); margin-bottom: 6px; }
+    .l-row.highlight { background: rgba(74, 222, 128, 0.14); color: #4ade80; font-weight: 700; }
+    .l-row.danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; font-weight: 700; }
+    .landing-actions { display: flex; gap: 8px; margin-top: 12px; }
+    .landing-actions button { flex: 1; }
+
+    /* === DADU 3D === */
+    .dice-tray {
+      background: radial-gradient(circle at center, #14532d 0%, #052e16 100%);
+      border: 4px solid #b45309; border-radius: 24px; padding: 24px 30px; text-align: center; width: 100%; max-width: 330px;
+    }
+    .dice-stage { display: flex; justify-content: center; gap: 36px; perspective: 800px; padding: 14px 0 22px; }
+    .die-scene { width: 74px; height: 74px; }
+    .die-cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.9s cubic-bezier(0.2, 0.85, 0.3, 1.05); }
+    .die-cube.spinning { animation: diceTumble 0.45s linear infinite; transition: none; }
+    @keyframes diceTumble {
+      0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+      100% { transform: rotateX(360deg) rotateY(440deg) rotateZ(180deg); }
+    }
+    .die-face {
+      position: absolute; width: 74px; height: 74px; background: #f8fafc; border: 2px solid #cbd5e1;
+      border-radius: 12px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+      padding: 8px; gap: 3px; backface-visibility: hidden;
+    }
+    .f-1 { transform: rotateY(0deg) translateZ(37px); }
+    .f-6 { transform: rotateY(180deg) translateZ(37px); }
+    .f-2 { transform: rotateY(90deg) translateZ(37px); }
+    .f-5 { transform: rotateY(-90deg) translateZ(37px); }
+    .f-3 { transform: rotateX(90deg) translateZ(37px); }
+    .f-4 { transform: rotateX(-90deg) translateZ(37px); }
+    .pip { width: 13px; height: 13px; border-radius: 50%; background: #0f172a; align-self: center; justify-self: center; }
+    .pip.red { background: #dc2626; width: 17px; height: 17px; }
+    .p-c { grid-area: 2/2; } .p-tl { grid-area: 1/1; } .p-tr { grid-area: 1/3; }
+    .p-ml { grid-area: 2/1; } .p-mr { grid-area: 2/3; } .p-bl { grid-area: 3/1; } .p-br { grid-area: 3/3; }
+
+    /* === RESPONSIF TELEFON PINTAR (9:16) === */
+    @media (max-width: 768px) {
+      .mobile-only { display: inline-flex; }
+      .lounge-body { grid-template-columns: 1fr; grid-template-rows: 1.15fr 1fr; padding: 10px; gap: 10px; }
+      #hud-left { top: 8px; left: 8px; right: 8px; width: auto; }
+      #players-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }
+      .player-row { margin-top: 0; padding: 5px 6px; font-size: 11px; }
+      #room-chat-panel {
+        display: none; top: auto; bottom: 130px; left: 8px; right: 8px; width: auto; height: 42vh; z-index: 35;
+      }
+      #room-chat-panel.open { display: flex; }
+      #hud-bottom {
+        bottom: 0; left: 0; right: 0; transform: none; width: 100%; border-radius: 16px 16px 0 0;
+        flex-direction: column; gap: 6px; padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+      }
+      .btn-group-main { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+      .btn-group-util { width: 100%; display: grid; grid-template-columns: 1fr 1fr auto auto auto auto; gap: 6px; }
+      #hud-bottom button { min-height: 44px; padding: 10px 6px; }
+
+      /* Paparan Geran Satu Persatu + Scrollbar Jelas di Mobile */
+      .deeds-box {
+        max-height: 86vh;
+        height: 86vh;
+      }
+      /* Paparan Geran Satu Persatu + Scrollbar Jelas di Mobile */
+      .deeds-box {
+        max-height: 86vh;
+        height: 86vh;
+      }
+      .deeds-grid {
+        flex: 1;
+        min-height: 0 !important;
+        display: flex !important;
+        flex-direction: column;
+        gap: 12px;
+        padding: 12px;
+        overflow-y: scroll !important;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+      }
+      .deed-card {
+        flex-shrink: 0;
+      }
+      .deeds-grid::-webkit-scrollbar {
+        width: 8px;
+      }
+      .deeds-grid::-webkit-scrollbar-track {
+        background: rgba(15, 23, 42, 0.8);
+        border-radius: 8px;
+      }
+      .deeds-grid::-webkit-scrollbar-thumb {
+        background: #fbbf24;
+        border-radius: 8px;
+      }
+      .deed-banner {
+        font-size: 15px;
+        padding: 10px;
+      }
+      .deed-body {
+        padding: 12px;
+        font-size: 14px;
+        gap: 6px;
+      }
+      .deed-actions {
+        margin-top: 8px;
+        gap: 8px;
+      }
+      .deed-actions button {
+        padding: 10px 8px;
+        font-size: 13px;
+      }
+    }
+
+    /* === KAD SURAT HAKMILIK / TITLE DEED RASMI SAIDINA === */
+    .deed-card {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 14px;
+      overflow: hidden;
       width: 100%;
-      color: #f8fafc;
+      max-width: 320px;
+      margin: 0 auto;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+      border: 2px solid #e2e8f0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      text-align: left;
+    }
+    .deed-header {
+      padding: 14px 16px;
       text-align: center;
+      color: #ffffff;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+      border-bottom: 3px solid rgba(0, 0, 0, 0.15);
     }
-    .ios-card h3 { color: #fbbf24; margin-bottom: 10px; font-size: 17px; }
-    .ios-card p { font-size: 13px; line-height: 1.5; color: #cbd5e1; margin-bottom: 14px; }
-    .ios-card button {
-      background: #fbbf24; color: #0f172a; border: none;
-      padding: 9px 18px; border-radius: 8px; font-weight: 800; cursor: pointer;
+    .deed-city {
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      line-height: 1.15;
     }
+    .deed-sub {
+      font-size: 13px;
+      font-style: italic;
+      font-weight: 600;
+      opacity: 0.95;
+      margin-top: 2px;
+    }
+    .deed-body {
+      padding: 12px 18px 10px;
+    }
+    .deed-rent-title {
+      text-align: right;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      color: #1e293b;
+      margin-bottom: 6px;
+    }
+    .deed-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .deed-table tr td {
+      padding: 3px 4px;
+      color: #1e293b;
+      font-weight: 600;
+    }
+    .deed-table tr td:last-child {
+      text-align: right;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Serlahkan baris sewa semasa jika hartanah sudah dimiliki */
+    .deed-table tr.active-tier {
+      background: #fef08a;
+      border-radius: 4px;
+    }
+    .deed-table tr.active-tier td {
+      color: #854d0e;
+      font-weight: 900;
+    }
+    .deed-meta {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #475569;
+      font-weight: 700;
+    }
+    .deed-footer {
+      margin-top: 10px;
+      padding: 8px 18px 12px;
+      border-top: 2px solid #0f172a;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      color: #0f172a;
+    }
+
+    /* === ANIMASI SAMBUTAN BELI GERAN / BINA RUMAH / HOTEL === */
+    #celebration-banner {
+      position: fixed;
+      top: 18%;
+      left: 50%;
+      transform: translate(-50%, -20px) scale(0.85);
+      z-index: 70;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.96));
+      border: 2.5px solid #fbbf24;
+      border-radius: 18px;
+      padding: 14px 24px;
+      text-align: center;
+      color: #f8fafc;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75), 0 0 25px rgba(251, 191, 36, 0.45);
+      pointer-events: none;
+      opacity: 0;
+      transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+      max-width: 90vw;
+    }
+    #celebration-banner.show {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+    .cel-icon { font-size: 36px; margin-bottom: 4px; }
+    .cel-title { font-size: 16px; font-weight: 900; color: #fbbf24; letter-spacing: 0.6px; }
+    .cel-sub { font-size: 13px; color: #e2e8f0; margin-top: 3px; font-weight: 600; }
+
+    .confetti-piece {
+      position: fixed;
+      top: -12px;
+      width: 10px;
+      height: 14px;
+      z-index: 69;
+      pointer-events: none;
+      border-radius: 2px;
+      animation: confettiFall linear forwards;
+    }
+    @keyframes confettiFall {
+      0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+      85%  { opacity: 1; }
+      100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
+    }
+
   </style>
+
+  <!-- Three.js & Firebase Realtime Database SDK -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 </head>
 <body>
-  <div id="top-action-bar">
-    <button id="btn-fullscreen" class="top-pill-btn" onclick="toggleFullscreen()">⛶</button>
-    <button id="btn-install" class="top-pill-btn" onclick="triggerInstall()">📲</button>
-    <button id="btn-close-bar" onclick="document.getElementById('top-action-bar').style.display='none'" title="Sembunyi">✕</button>
-  </div>
+  <div id="toast"></div>
 
-  <div id="ios-modal">
-    <div class="ios-card">
-      <h3>📲 Pasang Saidina 3D</h3>
-      <p>
-        <b>Android / Chrome:</b> Tekan menu <b>⋮</b> dan pilih <b>Add to Home screen / Install app</b>.<br><br>
-        <b>iPhone / Safari:</b> Tekan ikon <b>Share (⬆️)</b> dan pilih <b>Add to Home Screen</b>.
-      </p>
-      <button onclick="document.getElementById('ios-modal').style.display='none'">Faham</button>
+  <!-- 1. SKRIN INTRO & PENDAFTARAN -->
+  <div id="screen-auth">
+    <div class="auth-box">
+      <h1>🎲 SAIDINA 3D</h1>
+      <p>Daftar emel dan nama samaran anda untuk masuk ke Lounge Multiplayer.</p>
+      <input type="email" id="reg-email" placeholder="Alamat Emel (cth: ali@gmail.com)" required />
+      <input type="text" id="reg-nick" placeholder="Nama Samaran (cth: AliBoss)" maxlength="16" required />
+      <button class="btn-roll" style="width:100%; padding:13px; font-size:15px;" onclick="submitRegister()">Masuk ke Lounge ➡️</button>
     </div>
   </div>
 
-  <div class="app-wrapper" id="app-wrapper">
-    <iframe
-      src="https://script.google.com/macros/s/AKfycbwPhw6zpR4IraAGA8uwyc22RSRreA-Mg0Dp9QDPPiB3qMe7-v_bYgSReW1y5xpjajwWEw/exec"
-      allow="autoplay; fullscreen"
-      allowfullscreen>
-    </iframe>
+  <!-- 2. SKRIN LOUNGE (SENARAI BILIK + CHAT LOUNGE) -->
+  <div id="screen-lounge">
+    <div class="lounge-header">
+      <h2>🎲 LOUNGE SAIDINA 3D</h2>
+      <div class="user-pill" id="lounge-user-pill">Pemain</div>
+    </div>
+    <div class="lounge-body">
+      <!-- Panel Bilik Aktif -->
+      <div class="panel">
+        <div class="panel-head">
+          <h3>🏠 Bilik Aktif (Maksimum 6 Pemain)</h3>
+        </div>
+        <div class="create-room-bar">
+          <input type="text" id="new-room-name" placeholder="Nama Bilik Baru (cth: Bilik Pontian)" maxlength="24" />
+          <input type="number" id="new-room-salary" value="2000" min="500" step="500" style="max-width:100px;" title="Gaji MULA (RM)" />
+          <button class="btn-buy" onclick="createRoom()">+ Cipta Bilik</button>
+        </div>
+        <div class="rooms-list" id="rooms-list">
+          <div style="text-align:center; color:#64748b; padding:24px;">Memuatkan senarai bilik...</div>
+        </div>
+      </div>
+
+      <!-- Panel Chatroom Lounge -->
+      <div class="panel">
+        <div class="panel-head">
+          <h3>💬 Chatroom Lounge</h3>
+        </div>
+        <div class="chat-messages" id="lounge-chat-msgs"></div>
+        <div class="chat-input-bar">
+          <input type="text" id="lounge-chat-input" placeholder="Tulis mesej di Lounge..." onkeydown="if(event.key==='Enter') sendLoungeChat()" />
+          <button class="btn-build" onclick="sendLoungeChat()">Hantar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. SKRIN PERMAINAN 3D -->
+  <div id="screen-game">
+    <div id="canvas-container"></div>
+
+    <!-- Pemasa Giliran 30 Saat -->
+    <div id="turn-timer-pill">⏳ 30s</div>
+
+    <!-- Banner Sambutan Pembelian / Pembinaan -->
+    <div id="celebration-banner"></div>
+
+    <!-- Banner Menunggu Pemain -->
+    <div id="waiting-banner">
+      <h3 id="wait-room-title">Bilik Menunggu</h3>
+      <p id="wait-room-desc">Menunggu pemain lain menyertai (2 - 6 pemain)...</p>
+      <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+        <button id="btn-add-maya" class="btn-build" onclick="addBotMaya()" style="display:none;">🤖 Tambah Bot Maya</button>
+        <button id="btn-start-game" class="btn-roll" onclick="hostStartGame()" style="display:none;">🚀 Mula Permainan</button>
+        <button class="btn-end" onclick="leaveRoom()">Keluar ke Lounge</button>
+      </div>
+    </div>
+
+    <!-- HUD Kiri: Pemain -->
+    <div id="hud-left">
+      <div class="card">
+        <div class="brand">
+          <span id="room-title-hud">🎲 SAIDINA 3D</span>
+          <div class="brand-actions">
+            <button class="btn-geran" onclick="openDeeds()">📋 Geran</button>
+            <button class="btn-sm" style="padding:5px 7px; font-size:11px;" onclick="leaveRoom()" title="Kembali ke Lounge">Lounge</button>
+            <button class="btn-danger" onclick="quitGame()" title="Tarik Diri & Pulangkan Harta">🏳️ Quit</button>
+          </div>
+        </div>
+        <div id="jackpot-box" style="font-size:11px; color:#94a3b8; margin-top:4px;">Tabung Parkir: RM 0 | Gaji: RM 2,000</div>
+        <div id="players-list"></div>
+      </div>
+    </div>
+
+    <!-- Chatroom Dalam Bilik -->
+    <div id="room-chat-panel">
+      <div class="panel-head" style="padding:8px 12px;">
+        <h3 style="font-size:13px;">💬 Chat Bilik</h3>
+        <button class="btn-sm mobile-only" style="padding:2px 8px;" onclick="toggleRoomChat()">✕</button>
+      </div>
+      <div class="chat-messages" id="room-chat-msgs"></div>
+      <div class="chat-input-bar">
+        <input type="text" id="room-chat-input" placeholder="Sembang dengan pemain..." onkeydown="if(event.key==='Enter') sendRoomChat()" />
+        <button class="btn-build" style="padding:8px 10px;" onclick="sendRoomChat()">Hantar</button>
+      </div>
+    </div>
+
+    <!-- Panel Reaksi Pantas (Quick Emotes) -->
+    <div id="emote-panel">
+      <button class="emote-btn" onclick="sendEmote('😂')">😂</button>
+      <button class="emote-btn" onclick="sendEmote('😭')">😭</button>
+      <button class="emote-btn" onclick="sendEmote('💸')">💸</button>
+      <button class="emote-btn" onclick="sendEmote('🔥')">🔥</button>
+      <button class="emote-btn" onclick="sendEmote('👏')">👏</button>
+      <button class="emote-btn" onclick="sendEmote('😱')">😱</button>
+      <button class="btn-sm" style="padding:4px 7px; border-radius:50%;" onclick="toggleEmotePanel()">✕</button>
+    </div>
+
+    <!-- Panel Tetapan BGM (3 Lagu) & Kelajuan Buah -->
+    <div id="bgm-panel" style="flex-wrap:wrap; justify-content:center; max-width:94vw; gap:8px;">
+      <button id="btn-bgm-play" class="btn-sm" style="padding:4px 8px;" onclick="BGM.toggle()">▶️ Main</button>
+      <select id="bgm-track" onchange="BGM.setTrack(this.value)" style="background:#0f172a; color:#fde68a; border:1px solid #fbbf24; border-radius:6px; padding:4px 6px; font-size:12px; font-weight:700; cursor:pointer;">
+        <option value="slow">🌙 Slow (Santai)</option>
+        <option value="rancak" selected>⚡ Rancak (Default)</option>
+        <option value="extreme">🔥 Extreme (Pantas)</option>
+      </select>
+      <span>🎵</span>
+      <input type="range" id="bgm-vol" min="0" max="100" value="35" oninput="BGM.setVolume(this.value)" style="width:72px;" />
+      <span style="opacity:0.3;">|</span>
+      <span>🐢</span>
+      <input type="range" id="hop-speed-slider" min="2" max="12" value="5" oninput="setHopSpeed(this.value)" style="width:72px;" title="Kelajuan Pergerakan Buah" />
+      <span>🐇</span>
+      <button class="btn-sm" style="padding:4px 7px;" onclick="toggleBgmPanel()">✕</button>
+    </div>
+
+    <!-- Bar Kawalan Bawah -->
+    <div id="hud-bottom">
+      <div class="btn-group-main">
+        <button id="btn-roll" class="btn-roll" onclick="actionRoll()" disabled>🎲 Baling Dadu</button>
+        <button id="btn-fine" class="btn-fine" onclick="actionPayFine()">💸 Denda RM 500</button>
+        <button id="btn-end" class="btn-end" onclick="actionEnd()" disabled>➡️ Tamat Giliran</button>
+      </div>
+      <div class="btn-group-util">
+        <button id="btn-buy" class="btn-buy" onclick="actionBuy()" disabled>🏠 Beli</button>
+        <button id="btn-build" class="btn-build" onclick="actionBuild()" disabled>🏗️ Bina</button>
+        <button class="btn-sm mobile-only" onclick="toggleRoomChat()" title="Chat Bilik">💬</button>
+        <button id="btn-cam-follow" class="btn-sm btn-active-toggle" onclick="toggleFollowCam()" title="Kamera Auto-Fokus">🎯</button>
+        <button class="btn-sm" onclick="toggleBgmPanel()" title="Muzik Latar (BGM)">🎵</button>
+        <button class="btn-sm" onclick="toggleEmotePanel()" title="Reaksi Pantas (Emote)">😄</button>
+        <button id="btn-mute" class="btn-sm" onclick="toggleMute()" title="Kesan Bunyi">🔊</button>
+        <button class="btn-icon" id="btn-voice" onclick="openVoiceRoom()" title="Bilik Suara (Mic)">🎙️</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PENGESAHAN KUSTOM -->
+  <div id="confirm-modal" style="position:fixed; inset:0; background:rgba(2,6,23,0.82); backdrop-filter:blur(6px); display:none; align-items:center; justify-content:center; z-index:65; padding:16px;">
+    <div class="landing-card" style="max-width:360px;">
+      <div class="landing-banner" id="confirm-banner" style="background:linear-gradient(135deg,#dc2626,#991b1b);">
+        <div class="landing-icon" id="confirm-icon">🗑️</div>
+        <div class="landing-title" id="confirm-title">PENGESAHAN</div>
+      </div>
+      <div class="landing-body">
+        <div class="landing-desc" id="confirm-desc" style="margin-bottom:14px;">Adakah anda pasti?</div>
+        <div class="landing-actions">
+          <button id="confirm-yes-btn" class="btn-danger" style="padding:10px 14px; font-size:13px; border-radius:8px; cursor:pointer; font-weight:700;">Ya, Teruskan</button>
+          <button id="confirm-no-btn" class="btn-end" style="padding:10px 14px; font-size:13px; border-radius:8px; cursor:pointer;">Batal</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TAWARAN JUAL BELI GERAN -->
+  <div id="trade-modal" style="position:fixed; inset:0; background:rgba(2,6,23,0.82); backdrop-filter:blur(6px); display:none; align-items:center; justify-content:center; z-index:55; padding:16px;">
+    <div class="landing-card">
+      <div class="landing-banner" style="background:linear-gradient(135deg,#0ea5e9,#0369a1);">
+        <div class="landing-icon">🤝</div>
+        <div class="landing-title">TAWARAN GERAN TANAH</div>
+      </div>
+      <div class="landing-body">
+        <div class="landing-desc" id="trade-offer-desc">Pemain menawarkan geran kepada anda.</div>
+        <div class="l-row highlight"><span>Harga Tawaran</span><b id="trade-offer-price">RM 0</b></div>
+        <div class="landing-actions">
+          <button class="btn-buy" onclick="respondTradeOffer(true)">✅ Terima & Beli</button>
+          <button class="btn-danger" style="padding:10px; font-size:13px;" onclick="respondTradeOffer(false)">❌ Tolak</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL GERAN TANAH -->
+  <div id="deeds-modal" onclick="if(event.target===this) closeDeeds()">
+    <div class="deeds-box">
+      <div class="deeds-header">
+        <h2>📋 GERAN TANAH</h2>
+        <button class="btn-sm" onclick="closeDeeds()">✕ Tutup</button>
+      </div>
+      <div class="deeds-tabs" id="deeds-tabs"></div>
+      <div class="deeds-grid" id="deeds-grid"></div>
+    </div>
+  </div>
+
+  <!-- MODAL PERISTIWA PETAK -->
+  <div id="landing-modal" onclick="if(event.target===this) closeLanding()">
+    <div class="landing-card" id="landing-card-content"></div>
+  </div>
+
+  <!-- MODAL DADU 3D -->
+  <div id="dice-modal">
+    <div class="dice-tray">
+      <div id="dice-roller-name" style="color:#fde68a; font-weight:700; font-size:14px;">🎲 Membaling Dadu...</div>
+      <div class="dice-stage">
+        <div class="die-scene"><div class="die-cube" id="die-1">
+          <div class="die-face f-1"><span class="pip red p-c"></span></div>
+          <div class="die-face f-2"><span class="pip p-tl"></span><span class="pip p-br"></span></div>
+          <div class="die-face f-3"><span class="pip p-tl"></span><span class="pip p-c"></span><span class="pip p-br"></span></div>
+          <div class="die-face f-4"><span class="pip p-tl"></span><span class="pip p-tr"></span><span class="pip p-bl"></span><span class="pip p-br"></span></div>
+          <div class="die-face f-5"><span class="pip p-tl"></span><span class="pip p-tr"></span><span class="pip p-c"></span><span class="pip p-bl"></span><span class="pip p-br"></span></div>
+          <div class="die-face f-6"><span class="pip p-tl"></span><span class="pip p-tr"></span><span class="pip p-ml"></span><span class="pip p-mr"></span><span class="pip p-bl"></span><span class="pip p-br"></span></div>
+        </div></div>
+        <div class="die-scene"><div class="die-cube" id="die-2">
+          <div class="die-face f-1"><span class="pip red p-c"></span></div>
+          <div class="die-face f-2"><span class="pip p-tl"></span><span class="pip p-br"></span></div>
+          <div class="die-face f-3"><span class="pip p-tl"></span><span class="pip p-c"></span><span class="pip p-br"></span></div>
+          <div class="die-face f-4"><span class="pip p-tl"></span><span class="pip p-tr"></span><span class="pip p-bl"></span><span class="pip p-br"></span></div>
+          <div class="die-face f-5"><span class="pip p-tl"></span><span class="pip p-tr"></span><span class="pip p-c"></span><span class="pip p-bl"></span><span class="pip p-br"></span></div>
+          <div class="die-face f-6"><span class="pip p-tl"></span><span class="pip p-tr"></span><span class="pip p-ml"></span><span class="pip p-mr"></span><span class="pip p-bl"></span><span class="pip p-br"></span></div>
+        </div></div>
+      </div>
+      <div id="dice-result-text" style="font-size:20px; font-weight:800; color:#fbbf24;">...</div>
+    </div>
   </div>
 
   <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(() => {});
+    /* =====================================================================
+       TAMPAL KONFIGURASI FIREBASE ANDA DI SINI
+       ===================================================================== */
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyABOwT4-MolEFeutiUtvnQCHUJ98BtGeXA",
+      authDomain: "saidina-3d.firebaseapp.com",
+      databaseURL: "https://saidina-3d-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "saidina-3d",
+      storageBucket: "saidina-3d.firebasestorage.app",
+      messagingSenderId: "312610402777",
+      appId: "1:312610402777:web:102eb10096a2cd8a0129c8",
+      measurementId: "G-8F1DJGBT1T"
+    };
+
+    firebase.initializeApp(FIREBASE_CONFIG);
+    const db = firebase.database();
+
+    const MAX_PLAYERS = 6;
+    const PLAYER_COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#e67e22'];
+    const STARTING_CASH = 15000;
+    const JAIL_FINE = 500;
+
+    const BOARD_DATA = [
+      { idx: 0,  name: 'MULA', type: 'GO', group: '#2ecc71', price: 0, rent: 0, houseCost: 0 },
+      { idx: 1,  name: 'Alor Setar', type: 'PROP', group: '#8d5524', price: 600, rent: 60, houseCost: 500 },
+      { idx: 2,  name: 'Keputusan', type: 'CHEST', group: '#3498db', price: 0, rent: 0, houseCost: 0 },
+      { idx: 3,  name: 'Kangar', type: 'PROP', group: '#8d5524', price: 600, rent: 80, houseCost: 500 },
+      { idx: 4,  name: 'Cukai Pendapatan', type: 'TAX', group: '#95a5a6', price: 0, rent: 2000, houseCost: 0 },
+      { idx: 5,  name: 'Stesen KL Sentral', type: 'STATION', group: '#2c3e50', price: 2000, rent: 250, houseCost: 0 },
+      { idx: 6,  name: 'Kota Bharu', type: 'PROP', group: '#5dade2', price: 1000, rent: 100, houseCost: 500 },
+      { idx: 7,  name: 'Nasib', type: 'CHANCE', group: '#e67e22', price: 0, rent: 0, houseCost: 0 },
+      { idx: 8,  name: 'Kuala Terengganu', type: 'PROP', group: '#5dade2', price: 1000, rent: 100, houseCost: 500 },
+      { idx: 9,  name: 'Kuantan', type: 'PROP', group: '#5dade2', price: 1200, rent: 120, houseCost: 500 },
+      { idx: 10, name: 'Penjara / Lawatan', type: 'JAIL', group: '#7f8c8d', price: 0, rent: 0, houseCost: 0 },
+      { idx: 11, name: 'Seremban', type: 'PROP', group: '#e84393', price: 1400, rent: 140, houseCost: 1000 },
+      { idx: 12, name: 'Tenaga Nasional', type: 'UTILITY', group: '#f1c40f', price: 1500, rent: 150, houseCost: 0 },
+      { idx: 13, name: 'Melaka', type: 'PROP', group: '#e84393', price: 1400, rent: 140, houseCost: 1000 },
+      { idx: 14, name: 'Port Dickson', type: 'PROP', group: '#e84393', price: 1600, rent: 160, houseCost: 1000 },
+      { idx: 15, name: 'KLIA', type: 'STATION', group: '#2c3e50', price: 2000, rent: 250, houseCost: 0 },
+      { idx: 16, name: 'Ipoh', type: 'PROP', group: '#f39c12', price: 1800, rent: 180, houseCost: 1000 },
+      { idx: 17, name: 'Keputusan', type: 'CHEST', group: '#3498db', price: 0, rent: 0, houseCost: 0 },
+      { idx: 18, name: 'Taiping', type: 'PROP', group: '#f39c12', price: 1800, rent: 180, houseCost: 1000 },
+      { idx: 19, name: 'Cameron Highlands', type: 'PROP', group: '#f39c12', price: 2000, rent: 200, houseCost: 1000 },
+      { idx: 20, name: 'Parkir Percuma', type: 'FREE', group: '#1abc9c', price: 0, rent: 0, houseCost: 0 },
+      { idx: 21, name: 'Georgetown', type: 'PROP', group: '#e74c3c', price: 2200, rent: 220, houseCost: 1500 },
+      { idx: 22, name: 'Nasib', type: 'CHANCE', group: '#e67e22', price: 0, rent: 0, houseCost: 0 },
+      { idx: 23, name: 'Butterworth', type: 'PROP', group: '#e74c3c', price: 2200, rent: 220, houseCost: 1500 },
+      { idx: 24, name: 'Langkawi', type: 'PROP', group: '#e74c3c', price: 2400, rent: 240, houseCost: 1500 },
+      { idx: 25, name: 'Pelabuhan Klang', type: 'STATION', group: '#2c3e50', price: 2000, rent: 250, houseCost: 0 },
+      { idx: 26, name: 'Shah Alam', type: 'PROP', group: '#f1c40f', price: 2600, rent: 260, houseCost: 1500 },
+      { idx: 27, name: 'Petaling Jaya', type: 'PROP', group: '#f1c40f', price: 2600, rent: 260, houseCost: 1500 },
+      { idx: 28, name: 'Air Selangor / SAJ', type: 'UTILITY', group: '#3498db', price: 1500, rent: 150, houseCost: 0 },
+      { idx: 29, name: 'Subang Jaya', type: 'PROP', group: '#f1c40f', price: 2800, rent: 280, houseCost: 1500 },
+      { idx: 30, name: 'Pergi Ke Penjara', type: 'GOTOJAIL', group: '#c0392b', price: 0, rent: 0, houseCost: 0 },
+      { idx: 31, name: 'Johor Bahru', type: 'PROP', group: '#27ae60', price: 3000, rent: 300, houseCost: 2000 },
+      { idx: 32, name: 'Kuching', type: 'PROP', group: '#27ae60', price: 3000, rent: 300, houseCost: 2000 },
+      { idx: 33, name: 'Keputusan', type: 'CHEST', group: '#3498db', price: 0, rent: 0, houseCost: 0 },
+      { idx: 34, name: 'Kota Kinabalu', type: 'PROP', group: '#27ae60', price: 3200, rent: 320, houseCost: 2000 },
+      { idx: 35, name: 'Lebuhraya PLUS', type: 'STATION', group: '#2c3e50', price: 2000, rent: 250, houseCost: 0 },
+      { idx: 36, name: 'Nasib', type: 'CHANCE', group: '#e67e22', price: 0, rent: 0, houseCost: 0 },
+      { idx: 37, name: 'Putrajaya', type: 'PROP', group: '#2980b9', price: 3500, rent: 350, houseCost: 2000 },
+      { idx: 38, name: 'Cukai Mewah', type: 'TAX', group: '#95a5a6', price: 0, rent: 1000, houseCost: 0 },
+      { idx: 39, name: 'KLCC', type: 'PROP', group: '#2980b9', price: 4000, rent: 500, houseCost: 2000 }
+    ];
+
+    const CARDS_CHANCE = [
+      { text: 'Dividen ASB diumumkan! Terima RM 1,500.', amount: 1500 },
+      { text: 'Saman had laju AES. Bayar RM 500.', amount: -500 },
+      { text: 'Maju terus ke MULA dan kutip gaji!', moveTo: 0 },
+      { text: 'Bonus tahunan! Terima RM 1,000.', amount: 1000 },
+      { text: 'Anda ditahan! Terus ke Penjara.', jail: true }
+    ];
+    const CARDS_CHEST = [
+      { text: 'Kesilapan bank memihak kepada anda. Terima RM 2,000.', amount: 2000 },
+      { text: 'Bayar bil hospital RM 1,000.', amount: -1000 },
+      { text: 'Menang pertandingan inovasi! Terima RM 1,200.', amount: 1200 },
+      { text: 'Pulangan cukai LHDN! Terima RM 800.', amount: 800 }
+    ];
+
+    /* === STATE PENGGUNA & BILIK === */
+    let currentUser = null; // { uid, email, nickname }
+    let currentRoomId = null;
+    let currentRoomData = null;
+    let lastEventTs = 0;
+    let roomListenerRef = null;
+    let roomChatListenerRef = null;
+
+    /* === KESAN BUNYI === */
+    const SFX = {
+      ctx: null, muted: false,
+      init() {
+        if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (C) this.ctx = new C(); }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      tone(f, d, type = 'sine', v = 0.14, delay = 0) {
+        if (this.muted) return;
+        this.init(); if (!this.ctx) return;
+        const t = this.ctx.currentTime + delay;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+        o.connect(g); g.connect(this.ctx.destination); o.start(t); o.stop(t + d);
+      },
+      diceRoll() { [0,0.09,0.18,0.28,0.4,0.55].forEach((d,i)=>this.tone(240+(i%3)*85,0.045,'triangle',0.14,d)); },
+      diceLand() { this.tone(160,0.08,'sine',0.2,0); this.tone(520,0.12,'triangle',0.12,0.06); },
+      hop() { this.tone(360,0.05,'sine',0.1,0); this.tone(520,0.04,'sine',0.07,0.03); },
+      buy() { this.tone(987,0.12,'sine',0.15,0); this.tone(1318,0.3,'sine',0.16,0.1); },
+      build() { this.tone(150,0.07,'square',0.12,0); this.tone(523,0.12,'triangle',0.14,0.15); this.tone(783,0.25,'triangle',0.16,0.28); }
+    };
+    function toggleMute() { SFX.muted = !SFX.muted; document.getElementById('btn-mute').innerText = SFX.muted ? '🔇' : '🔊'; }
+    function toggleRoomChat() { document.getElementById('room-chat-panel').classList.toggle('open'); }
+
+    /* === ENJIN MUZIK LATAR 3 LAGU (SLOW, RANCAK [DEFAULT], EXTREME) === */
+    const BGM = {
+      playing: false,
+      timer: null,
+      step: 0,
+      volume: 0.35,
+      masterGain: null,
+      currentTrack: localStorage.getItem('saidina3d_bgm_track') || 'rancak',
+
+      tracks: {
+        // 1. SLOW: Lo-Fi Jazz santai (tempo perlahan)
+        slow: {
+          bpmMs: 920,
+          wave: 'sine',
+          melWave: 'triangle',
+          chords: [
+            [261.63, 329.63, 392.00, 493.88], // Cmaj7
+            [220.00, 261.63, 329.63, 392.00], // Am7
+            [174.61, 220.00, 261.63, 329.63], // Fmaj7
+            [196.00, 246.94, 293.66, 349.23]  // G7
+          ],
+          bass: [130.81, 110.00, 87.31, 98.00],
+          melody: [523.25, 0, 659.25, 587.33, 493.88, 0, 440.00, 392.00]
+        },
+
+        // 2. RANCAK (DEFAULT): Pop / Arcade ceria & berentak
+        rancak: {
+          bpmMs: 360,
+          wave: 'triangle',
+          melWave: 'square',
+          chords: [
+            [261.63, 329.63, 392.00], // C
+            [196.00, 246.94, 293.66], // G
+            [220.00, 261.63, 329.63], // Am
+            [174.61, 220.00, 261.63]  // F
+          ],
+          bass: [130.81, 130.81, 98.00, 98.00, 110.00, 110.00, 87.31, 98.00],
+          melody: [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 523.25, 0, 440.00, 523.25, 659.25, 523.25, 587.33, 0, 783.99, 659.25]
+        },
+
+        // 3. EXTREME: Synth-Rock / Boss Battle pantas & bertenaga
+        extreme: {
+          bpmMs: 185,
+          wave: 'sawtooth',
+          melWave: 'sawtooth',
+          chords: [
+            [164.81, 246.94, 329.63], // Em
+            [130.81, 196.00, 261.63], // C
+            [146.83, 220.00, 293.66], // D
+            [123.47, 185.00, 246.94]  // Bm
+          ],
+          bass: [82.41, 82.41, 164.81, 82.41, 65.41, 65.41, 130.81, 65.41, 73.42, 73.42, 146.83, 73.42, 61.74, 73.42, 82.41, 98.00],
+          melody: [659.25, 0, 783.99, 659.25, 987.77, 880.00, 783.99, 659.25, 523.25, 659.25, 783.99, 0, 587.33, 739.99, 880.00, 987.77]
+        }
+      },
+
+      ensureGain() {
+        SFX.init();
+        if (!SFX.ctx) return false;
+        if (!this.masterGain) {
+          this.masterGain = SFX.ctx.createGain();
+          this.masterGain.gain.value = this.volume * 0.20;
+          this.masterGain.connect(SFX.ctx.destination);
+        }
+        return true;
+      },
+
+      playNote(freq, dur, type = 'sine', vol = 0.2, delay = 0) {
+        if (!this.ensureGain() || !freq) return;
+        const t = SFX.ctx.currentTime + delay;
+        const osc = SFX.ctx.createOscillator();
+        const g = SFX.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + dur);
+      },
+
+      tick() {
+        if (!this.playing) return;
+        const tr = this.tracks[this.currentTrack] || this.tracks.rancak;
+        const chordIdx = Math.floor(this.step / 4) % tr.chords.length;
+
+        // Kord latar
+        if (this.step % 4 === 0) {
+          const chordDur = (tr.bpmMs * 3.8) / 1000;
+          const cVol = this.currentTrack === 'extreme' ? 0.07 : 0.12;
+          tr.chords[chordIdx].forEach((f, i) => this.playNote(f, chordDur, tr.wave, cVol, i * 0.02));
+        }
+
+        // Bassline
+        const bassFreq = tr.bass[this.step % tr.bass.length];
+        if (bassFreq) {
+          const bDur = (tr.bpmMs * 0.9) / 1000;
+          this.playNote(bassFreq, bDur, this.currentTrack === 'slow' ? 'sine' : 'triangle', 0.16, 0);
+        }
+
+        // Melodi utama
+        const melFreq = tr.melody[this.step % tr.melody.length];
+        if (melFreq) {
+          const mDur = (tr.bpmMs * 0.85) / 1000;
+          const mVol = this.currentTrack === 'extreme' ? 0.09 : (this.currentTrack === 'rancak' ? 0.07 : 0.11);
+          this.playNote(melFreq, mDur, tr.melWave, mVol, 0);
+        }
+
+        this.step++;
+      },
+
+      start() {
+        if (!this.ensureGain()) return;
+        clearInterval(this.timer);
+        this.playing = true;
+        const tr = this.tracks[this.currentTrack] || this.tracks.rancak;
+        this.tick();
+        this.timer = setInterval(() => this.tick(), tr.bpmMs);
+        const btn = document.getElementById('btn-bgm-play');
+        if (btn) btn.innerText = '⏸️ Henti';
+      },
+
+      stop() {
+        this.playing = false;
+        clearInterval(this.timer);
+        const btn = document.getElementById('btn-bgm-play');
+        if (btn) btn.innerText = '▶️ Main';
+      },
+
+      toggle() {
+        this.playing ? this.stop() : this.start();
+      },
+
+      setTrack(trackName) {
+        if (!this.tracks[trackName]) return;
+        this.currentTrack = trackName;
+        this.step = 0;
+        localStorage.setItem('saidina3d_bgm_track', trackName);
+        if (this.playing) this.start(); // Terus tukar rentak jika sedang dimainkan
+      },
+
+      setVolume(val) {
+        this.volume = Number(val) / 100;
+        if (this.masterGain && SFX.ctx) {
+          this.masterGain.gain.setTargetAtTime(this.volume * 0.20, SFX.ctx.currentTime, 0.05);
+        }
+      }
+    };
+
+    function toggleBgmPanel() {
+      const p = document.getElementById('bgm-panel');
+      p.style.display = (p.style.display === 'flex') ? 'none' : 'flex';
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast'); t.innerText = msg; t.style.display = 'block';
+      clearTimeout(window._tt); window._tt = setTimeout(() => t.style.display = 'none', 3800);
+    }
+
+    /* =====================================================================
+       1. PENDAFTARAN & MASUK LOUNGE
+       ===================================================================== */
+    function submitRegister() {
+      const email = document.getElementById('reg-email').value.trim();
+      const nickname = document.getElementById('reg-nick').value.trim();
+      if (!email || !email.includes('@')) { alert('Sila masukkan alamat emel yang sah.'); return; }
+      if (nickname.length < 2) { alert('Masukkan nama samaran (minimum 2 aksara).'); return; }
+
+      SFX.init();
+      const uid = 'u_' + btoa(email.toLowerCase()).replace(/[^a-zA-Z0-9]/g, '').slice(0, 14);
+      currentUser = { uid, email, nickname };
+      localStorage.setItem('saidina3d_user', JSON.stringify(currentUser));
+
+      // Rekod ke Google Sheet di belakang tabir
+      if (typeof google !== 'undefined' && google.script) {
+        google.script.run.registerUserToSheet(email, nickname);
+      }
+      // Simpan profil ringkas di Firebase
+      db.ref('users/' + uid).set({ email, nickname, lastSeen: Date.now() });
+
+      enterLounge();
+    }
+
+    function enterLounge() {
+      document.getElementById('screen-auth').style.display = 'none';
+      document.getElementById('screen-game').style.display = 'none';
+      document.getElementById('screen-lounge').style.display = 'flex';
+      document.getElementById('lounge-user-pill').innerText = `👤 ${currentUser.nickname}`;
+
+      listenLoungeRooms();
+      listenLoungeChat();
+    }
+
+    /* =====================================================================
+       2. LOUNGE: SENARAI BILIK & CHATROOM LOUNGE
+       ===================================================================== */
+    function listenLoungeRooms() {
+      db.ref('rooms').off();
+      db.ref('rooms').on('value', snap => {
+        const listEl = document.getElementById('rooms-list');
+        const roomsObj = snap.val();
+        if (!roomsObj) {
+          listEl.innerHTML = `<div style="text-align:center; color:#64748b; padding:24px;">Tiada bilik aktif. Cipta bilik baru di atas!</div>`;
+          return;
+        }
+        const rooms = Object.entries(roomsObj).map(([id, r]) => ({ id, ...r })).reverse();
+        listEl.innerHTML = rooms.map(r => {
+          const players = r.players ? Object.values(r.players) : [];
+          const count = players.length;
+          const isFull = count >= MAX_PLAYERS;
+          const isPlaying = r.status === 'ACTIVE';
+          const alreadyIn = r.players && r.players[currentUser.uid];
+
+          let actionHtml = '';
+          if (alreadyIn) {
+            actionHtml = `<button class="btn-roll" onclick="joinRoom('${r.id}')">Masuk Semula</button>`;
+          } else if (isFull) {
+            actionHtml = `<span class="badge-full">FULL (6/6)</span>`;
+          } else if (isPlaying) {
+            actionHtml = `<button class="btn-buy" onclick="joinRoom('${r.id}')">Sertai Bermain (${count}/6)</button>`;
+          } else {
+            actionHtml = `<button class="btn-buy" onclick="joinRoom('${r.id}')">Sertai (${count}/6)</button>`;
+          }
+
+          const safeName = escapeHtml(r.name || r.id).replace(/'/g, "\\'");
+          const delBtn = `<button class="btn-danger" style="padding:6px 10px; font-size:12px;" onclick="deleteLoungeRoom('${r.id}', '${safeName}')" title="Padam Bilik">🗑️</button>`;
+
+          return `
+            <div class="room-card">
+              <div class="room-info">
+                <h4>${escapeHtml(r.name)}</h4>
+                <div class="room-meta">
+                  <span>👥 ${count}/${MAX_PLAYERS} Pemain</span>
+                  <span>💵 Gaji: RM ${(r.salary || 2000).toLocaleString()}</span>
+                  <span>👑 Hos: ${escapeHtml(r.hostName || '-')}</span>
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">${actionHtml}${delBtn}</div>
+            </div>
+          `;
+        }).join('');
       });
     }
 
-    if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
-      document.getElementById('btn-install').style.display = 'none';
+    function deleteLoungeRoom(roomId, roomName) {
+      openConfirmModal({
+        icon: '🗑️',
+        title: 'PADAM BILIK',
+        desc: `Padam bilik <b>"${escapeHtml(roomName)}"</b> secara kekal?`,
+        yesText: '🗑️ Ya, Padam',
+        noText: 'Batal',
+        danger: true,
+        onConfirm: () => {
+          db.ref('rooms/' + roomId).remove().then(() => {
+            db.ref('room_chats/' + roomId).remove().catch(() => {});
+            showToast(`🗑️ Bilik "${roomName}" telah dipadam.`);
+          });
+        }
+      });
     }
 
-    let deferredPrompt = null;
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredPrompt = e;
-    });
+    function createRoom() {
+      const name = document.getElementById('new-room-name').value.trim() || `Bilik ${currentUser.nickname}`;
+      const salary = Math.max(500, Number(document.getElementById('new-room-salary').value) || 2000);
+      const roomRef = db.ref('rooms').push();
+      const roomId = roomRef.key;
 
-    function triggerInstall() {
-      if (deferredPrompt) {
-        deferredPrompt.prompt();
-        deferredPrompt.userChoice.then((choice) => {
-          if (choice.outcome === 'accepted') {
-            document.getElementById('btn-install').style.display = 'none';
+      const initProps = {};
+      BOARD_DATA.forEach(t => { initProps[t.idx] = { ...t, ownerId: '', houses: 0 }; });
+
+      const roomData = {
+        name,
+        hostUid: currentUser.uid,
+        hostName: currentUser.nickname,
+        status: 'WAITING',
+        salary,
+        jackpot: 0,
+        turnOrder: [currentUser.uid],
+        currentTurnIdx: 0,
+        hasRolled: false,
+        winner: '',
+        createdAt: Date.now(),
+        players: {
+          [currentUser.uid]: {
+            uid: currentUser.uid,
+            name: currentUser.nickname,
+            color: PLAYER_COLORS[0],
+            cash: STARTING_CASH,
+            position: 0,
+            inJail: false,
+            bankrupt: false,
+            laps: 0,
+            doubleSixCount: 0
           }
-          deferredPrompt = null;
+        },
+        properties: initProps
+      };
+
+      roomRef.set(roomData).then(() => {
+        document.getElementById('new-room-name').value = '';
+        enterRoom(roomId);
+      });
+    }
+
+    function joinRoom(roomId) {
+      const roomRef = db.ref('rooms/' + roomId);
+      roomRef.once('value').then(snap => {
+        const r = snap.val();
+        if (!r) { showToast('Bilik tidak dijumpai.'); return; }
+        const players = r.players || {};
+        if (players[currentUser.uid]) {
+          enterRoom(roomId);
+          return;
+        }
+        const count = Object.keys(players).length;
+        if (count >= MAX_PLAYERS) { showToast('Bilik ini sudah FULL (6/6)!'); return; }
+        if (r.status === 'FINISHED') { showToast('Permainan dalam bilik ini sudah tamat.'); return; }
+
+        // Pilih warna yang belum digunakan
+        const usedColors = Object.values(players).map(p => p.color);
+        const freeColor = PLAYER_COLORS.find(c => !usedColors.includes(c)) || PLAYER_COLORS[count % MAX_PLAYERS];
+
+        const turnOrder = r.turnOrder || Object.keys(players);
+        turnOrder.push(currentUser.uid);
+
+        const updates = {};
+        updates['players/' + currentUser.uid] = {
+          uid: currentUser.uid,
+          name: currentUser.nickname,
+          color: freeColor,
+          cash: STARTING_CASH,
+          position: 0,
+          inJail: false,
+          bankrupt: false,
+          laps: 0,
+          doubleSixCount: 0
+        };
+        updates['turnOrder'] = turnOrder;
+
+        roomRef.update(updates).then(() => {
+          db.ref('room_chats/' + roomId).push({
+            uid: 'SYSTEM',
+            name: '🔔 SISTEM',
+            text: `${currentUser.nickname} telah menyertai permainan!`,
+            time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
+          });
+          enterRoom(roomId);
         });
+      });
+    }
+
+    function listenLoungeChat() {
+      const ref = db.ref('lounge_chat').limitToLast(40);
+      ref.off();
+      ref.on('value', snap => renderChatList('lounge-chat-msgs', snap.val()));
+    }
+
+    function sendLoungeChat() {
+      const inp = document.getElementById('lounge-chat-input');
+      const text = inp.value.trim();
+      if (!text) return;
+      db.ref('lounge_chat').push({
+        uid: currentUser.uid,
+        name: currentUser.nickname,
+        text,
+        time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
+      });
+      inp.value = '';
+    }
+
+    function renderChatList(elId, dataObj) {
+      const el = document.getElementById(elId);
+      if (!dataObj) { el.innerHTML = `<div style="color:#64748b; text-align:center; padding:12px;">Belum ada mesej.</div>`; return; }
+      const msgs = Object.values(dataObj);
+      el.innerHTML = msgs.map(m => `
+        <div class="chat-msg ${m.uid === currentUser.uid ? 'me' : ''}">
+          <div class="sender">${escapeHtml(m.name)} <span class="time">${m.time || ''}</span></div>
+          <div>${escapeHtml(m.text)}</div>
+        </div>
+      `).join('');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    /* =====================================================================
+       3. MASUK BILIK PERMAINAN & REAL-TIME SYNC
+       ===================================================================== */
+    function enterRoom(roomId) {
+      currentRoomId = roomId;
+      lastEventTs = Date.now();
+      lastEmoteTs = Date.now();
+      lastCelebrationTs = Date.now();
+      startTurnTimerLoop();
+      document.getElementById('screen-lounge').style.display = 'none';
+      document.getElementById('screen-game').style.display = 'block';
+
+      if (!scene) init3D();
+      else applyResponsiveCamera();
+
+      // Dengar perubahan bilik secara masa nyata
+      if (roomListenerRef) roomListenerRef.off();
+      roomListenerRef = db.ref('rooms/' + roomId);
+      roomListenerRef.on('value', snap => {
+        const r = snap.val();
+        if (!r) { leaveRoom(); return; }
+        currentRoomData = r;
+        renderGameUI(r);
+
+        // Mainkan animasi dadu & lompatan untuk semua pemain bila ada peristiwa balingan baru
+        if (r.lastEvent && r.lastEvent.ts > lastEventTs) {
+          lastEventTs = r.lastEvent.ts;
+          handleSyncedEvent(r, r.lastEvent);
+        }
+        // Papar Emote melayang untuk semua pemain bila ada reaksi baru
+        if (r.lastEmote && r.lastEmote.ts > lastEmoteTs) {
+          lastEmoteTs = r.lastEmote.ts;
+          spawnFloatingEmote(r.lastEmote.emoji, r.lastEmote.name);
+        }
+        if (r.lastCelebration && r.lastCelebration.ts > lastCelebrationTs) {
+        lastCelebrationTs = r.lastCelebration.ts;
+        triggerCelebration(r.lastCelebration);
+        }
+      });
+
+      // Dengar Chatroom Bilik
+      if (roomChatListenerRef) roomChatListenerRef.off();
+      roomChatListenerRef = db.ref('room_chats/' + roomId).limitToLast(40);
+      roomChatListenerRef.on('value', snap => renderChatList('room-chat-msgs', snap.val()));
+    }
+
+    function sendRoomChat() {
+      if (!currentRoomId) return;
+      const inp = document.getElementById('room-chat-input');
+      const text = inp.value.trim();
+      if (!text) return;
+      db.ref('room_chats/' + currentRoomId).push({
+        uid: currentUser.uid,
+        name: currentUser.nickname,
+        text,
+        time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
+      });
+      inp.value = '';
+    }
+
+    function leaveRoom() {
+      if (roomListenerRef) roomListenerRef.off();
+      if (roomChatListenerRef) roomChatListenerRef.off();
+      currentRoomId = null;
+      currentRoomData = null;
+      stopTurnTimerLoop();
+      enterLounge();
+      stopVoiceChat()
+    }
+
+    function quitGame() {
+      if (!currentRoomId || !currentRoomData) return;
+      openConfirmModal({
+        icon: '🏳️',
+        title: 'QUIT GAME',
+        desc: 'Anda pasti mahu <b>QUIT GAME</b>?<br>Semua geran tanah, rumah & hotel anda akan dipulangkan kepada Bank.',
+        yesText: '🏳️ Ya, Quit',
+        noText: 'Batal',
+        danger: true,
+        onConfirm: () => {
+          const r = JSON.parse(JSON.stringify(currentRoomData));
+          const myUid = currentUser.uid;
+          const myIdx = r.turnOrder.indexOf(myUid);
+
+          if (r.properties) {
+            Object.values(r.properties).forEach(pr => {
+              if (pr.ownerId === myUid) {
+                pr.ownerId = '';
+                pr.houses = 0;
+                pr.mortgaged = false;
+              }
+            });
+          }
+
+          if (r.tradeOffer && (r.tradeOffer.fromUid === myUid || r.tradeOffer.toUid === myUid)) {
+            delete r.tradeOffer;
+          }
+
+          if (r.players) delete r.players[myUid];
+          if (myIdx !== -1) r.turnOrder.splice(myIdx, 1);
+
+          if (!r.turnOrder || r.turnOrder.length === 0) {
+            db.ref('rooms/' + currentRoomId).remove().then(() => {
+              showToast('Anda telah Quit. Bilik ditutup kerana tiada pemain.');
+              leaveRoom();
+            });
+            return;
+          }
+
+          if (myIdx !== -1) {
+            if (myIdx < r.currentTurnIdx) {
+              r.currentTurnIdx -= 1;
+            } else if (myIdx === r.currentTurnIdx) {
+              r.currentTurnIdx = r.currentTurnIdx % r.turnOrder.length;
+              r.hasRolled = false;
+            }
+          }
+
+          if (r.hostUid === myUid) {
+            const nextHumanUid = r.turnOrder.find(uid => r.players[uid] && !r.players[uid].isBot) || r.turnOrder[0];
+            r.hostUid = nextHumanUid;
+            r.hostName = r.players[nextHumanUid].name;
+          }
+
+          const roomIdToNotify = currentRoomId;
+          db.ref('rooms/' + roomIdToNotify).set(r).then(() => {
+            db.ref('room_chats/' + roomIdToNotify).push({
+              uid: 'SYSTEM',
+              name: '🔔 SISTEM',
+              text: `${currentUser.nickname} telah QUIT GAME. Semua hartanah dipulangkan kepada Bank.`,
+              time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
+            });
+            showToast('Anda telah Quit Game. Semua hartanah dipulangkan ke Bank.');
+            leaveRoom();
+          });
+        }
+      });
+    }
+
+    function hostStartGame() {
+      if (!currentRoomData) return;
+      const count = Object.keys(currentRoomData.players || {}).length;
+      if (count < 2) { showToast('Perlukan sekurang-kurangnya 2 pemain untuk mula!'); return; }
+      db.ref('rooms/' + currentRoomId).update({ status: 'ACTIVE', turnStartTime: Date.now() });
+    }
+
+    function addBotMaya() {
+      if (!currentRoomId || !currentRoomData) return;
+      const players = currentRoomData.players || {};
+      if (players['bot_maya']) return;
+      const count = Object.keys(players).length;
+      if (count >= MAX_PLAYERS) { showToast('Bilik sudah penuh!'); return; }
+
+      const usedColors = Object.values(players).map(p => p.color);
+      const freeColor = PLAYER_COLORS.find(c => !usedColors.includes(c)) || '#9b59b6';
+      const turnOrder = [...(currentRoomData.turnOrder || Object.keys(players)), 'bot_maya'];
+
+      const updates = {};
+      updates['players/bot_maya'] = {
+        uid: 'bot_maya',
+        name: '🤖 Bot Maya',
+        color: freeColor,
+        cash: STARTING_CASH,
+        position: 0,
+        inJail: false,
+        bankrupt: false,
+        laps: 0,
+        doubleSixCount: 0,
+        isBot: true
+      };
+      updates['turnOrder'] = turnOrder;
+
+      db.ref('rooms/' + currentRoomId).update(updates).then(() => {
+        db.ref('room_chats/' + currentRoomId).push({
+          uid: 'bot_maya',
+          name: '🤖 Bot Maya',
+          text: 'Hai! Maya sedia menemani anda bermain Saidina 3D. Jom mula!',
+          time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
+        });
+        showToast('🤖 Bot Maya telah menyertai bilik!');
+      });
+    }
+
+    function runBotMayaTurn() {
+      if (!currentRoomId || !currentRoomData || currentRoomData.status !== 'ACTIVE') return;
+      const turnUid = currentRoomData.turnOrder[currentRoomData.currentTurnIdx];
+      const botCheck = currentRoomData.players[turnUid];
+      if (!botCheck || !botCheck.isBot) return;
+
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const p = r.players[turnUid];
+      let notice = '';
+
+      // 1. Jika dalam penjara & tunai selesa -> Bayar denda RM 500
+      if (p.inJail && p.cash >= 2000) {
+        p.cash -= JAIL_FINE; p.inJail = false; p.doubleSixCount = 0; r.jackpot += JAIL_FINE;
+        notice += `${p.name} bayar denda RM ${JAIL_FINE}. `;
+      }
+
+      // 2. Baling dadu
+      const d1 = Math.floor(Math.random() * 6) + 1;
+      const d2 = Math.floor(Math.random() * 6) + 1;
+      const total = d1 + d2;
+      const isDoubleSix = (d1 === d2);
+      const startTile = p.position;
+      let stayedInJail = false, wentToJail = false;
+      notice += `${p.name} baling ${d1} + ${d2} = ${total}.`;
+
+      if (p.inJail) {
+        if (isDoubleSix) { p.inJail = false; p.doubleSixCount = 0; notice += ` Bebas dari Penjara!`; }
+        else { stayedInJail = true; notice += ` Masih dalam Penjara.`; }
+      } else if (isDoubleSix) {
+        p.doubleSixCount = (p.doubleSixCount || 0) + 1;
+        if (p.doubleSixCount >= 3) { p.position = 10; p.inJail = true; p.doubleSixCount = 0; wentToJail = true; notice += ` 😱 Nombor kawin 3 kali berturut-turut -> Masuk Penjara!`; }
       } else {
-        document.getElementById('ios-modal').style.display = 'flex';
+        p.doubleSixCount = 0;
+      }
+
+      // 3. Pergerakan & kesan petak
+      if (!stayedInJail && !wentToJail) {
+        if (startTile + total >= 40) { p.laps = (p.laps || 0) + 1; p.cash += r.salary; notice += ` +Gaji RM ${r.salary}!`; }
+        p.position = (startTile + total) % 40;
+        const tile = r.properties[p.position];
+
+        if (tile.type === 'TAX') { p.cash -= tile.rent; r.jackpot += tile.rent; notice += ` Bayar cukai RM ${tile.rent}.`; }
+        else if (tile.type === 'FREE' && r.jackpot > 0) { p.cash += r.jackpot; notice += ` Menang Tabung RM ${r.jackpot}!`; r.jackpot = 0; }
+        else if (tile.type === 'GOTOJAIL') { p.position = 10; p.inJail = true; p.doubleSixCount = 0; notice += ` Masuk Penjara!`; }
+        else if (tile.type === 'CHANCE' || tile.type === 'CHEST') {
+          const deck = tile.type === 'CHANCE' ? CARDS_CHANCE : CARDS_CHEST;
+          const card = deck[Math.floor(Math.random() * deck.length)];
+          notice += ` Kad: "${card.text}"`;
+          if (card.amount) p.cash += card.amount;
+          if (card.moveTo !== undefined) { p.position = card.moveTo; if (card.moveTo === 0) { p.laps++; p.cash += r.salary; } }
+          if (card.jail) { p.position = 10; p.inJail = true; p.doubleSixCount = 0; }
+        } else if (['PROP', 'STATION', 'UTILITY'].includes(tile.type)) {
+          if (tile.ownerId && tile.ownerId !== p.uid) {
+            const owner = r.players[tile.ownerId];
+            if (owner && !owner.bankrupt && !tile.mortgaged) {
+              const rentDue = Math.round(tile.rent * (tile.houses > 0 ? 1 + tile.houses * 1.5 : 1));
+              p.cash -= rentDue; owner.cash += rentDue;
+              notice += ` Bayar sewa RM ${rentDue} kepada ${owner.name}.`;
+            }
+          } else if (!tile.ownerId && (p.laps || 0) >= 1 && p.cash - tile.price >= 1500) {
+            // Bot Maya beli hartanah (Pusingan 2+)
+            p.cash -= tile.price; tile.ownerId = p.uid;
+            notice += ` 🏠 ${p.name} membeli ${tile.name}!`;
+            r.lastCelebration = {
+              ts: Date.now(),
+              type: 'BUY',
+              playerName: p.name,
+              text: `telah membeli geran ${tile.name} (RM ${tile.price.toLocaleString()})!`
+            };
+          } else if (tile.type === 'PROP' && tile.ownerId === p.uid && tile.houses < 5) {
+            // Bot Maya bina rumah/hotel jika lengkap set warna
+            const fullSet = ownsFullColorSet(r.properties, p.uid, tile.group);
+            const hotelOk = (tile.houses < 4) || canUpgradeToHotel(r.properties, p.uid, tile.group);
+            if (fullSet && hotelOk && p.cash - tile.houseCost >= 2500) {
+              p.cash -= tile.houseCost; tile.houses += 1;
+              const isHotel = (tile.houses === 5);
+              notice += ` 🏗️ ${p.name} bina ${isHotel ? 'HOTEL' : 'rumah'} di ${tile.name}!`;
+              r.lastCelebration = {
+                ts: Date.now(),
+                type: isHotel ? 'HOTEL' : 'HOUSE',
+                playerName: p.name,
+                text: `telah membina ${isHotel ? 'HOTEL' : 'Rumah #' + tile.houses} di ${tile.name}!`
+              };
+            }
+          }
+        }
+
+        if (p.cash < 0) {
+          p.bankrupt = true;
+          Object.values(r.properties).forEach(pr => { if (pr.ownerId === p.uid) { pr.ownerId = ''; pr.houses = 0; pr.mortgaged = false; } });
+          notice += ` ${p.name} MUFLIS!`;
+        }
+      }
+
+      // 4. Semak pemenang & tukar giliran
+      const alive = Object.values(r.players).filter(x => !x.bankrupt);
+      if (alive.length === 1) {
+        r.status = 'FINISHED'; r.winner = alive[0].name; notice = `🏆 ${r.winner} MENANG!`;
+      } else if (!(isDoubleSix && !p.inJail && !p.bankrupt)) {
+        p.doubleSixCount = 0;
+        let next = (r.currentTurnIdx + 1) % r.turnOrder.length;
+        let guard = 0;
+        while (r.players[r.turnOrder[next]].bankrupt && guard < r.turnOrder.length) {
+          next = (next + 1) % r.turnOrder.length; guard++;
+        }
+        r.currentTurnIdx = next;
+        r.hasRolled = false;
+      }
+
+      r.lastEvent = {
+        ts: Date.now(), uid: p.uid, name: p.name, d1, d2, startTile,
+        steps: (stayedInJail || wentToJail) ? 0 : total,
+        landedTile: p.position, stayedInJail, wentToJail, notice
+      };
+
+      r.turnStartTime = Date.now();
+
+      db.ref('rooms/' + currentRoomId).set(r);
+    }
+
+    /* =====================================================================
+       4. LOGIK PERMAINAN & PERATURAN RASMI (DISIMPAN KE FIREBASE)
+       ===================================================================== */
+    function ownsFullColorSet(propsObj, uid, groupColor) {
+      const groupProps = Object.values(propsObj).filter(p => p.type === 'PROP' && p.group === groupColor);
+      return groupProps.length > 0 && groupProps.every(p => p.ownerId === uid);
+    }
+
+    function canUpgradeToHotel(propsObj, uid, groupColor) {
+      const groupProps = Object.values(propsObj).filter(p => p.type === 'PROP' && p.group === groupColor);
+      return groupProps.every(p => p.ownerId === uid && p.houses >= 4);
+    }
+
+    function actionRoll() {
+      if (!currentRoomData || currentRoomData.status !== 'ACTIVE') return;
+      const turnUid = currentRoomData.turnOrder[currentRoomData.currentTurnIdx];
+      if (turnUid !== currentUser.uid || currentRoomData.hasRolled) return;
+
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const p = r.players[currentUser.uid];
+      const d1 = Math.floor(Math.random() * 6) + 1;
+      const d2 = Math.floor(Math.random() * 6) + 1;
+      const total = d1 + d2;
+      const isDoubleSix = (d1 === d2); // Semua nombor kawin (1+1 hingga 6+6)
+      const startTile = p.position;
+      let notice = `${p.name} baling ${d1} + ${d2} = ${total}.`;
+      let stayedInJail = false, wentToJail = false;
+
+      if (p.inJail) {
+        if (isDoubleSix) { p.inJail = false; p.doubleSixCount = 0; notice += ` Nombor kawin (${d1}+${d2})! Bebas dari Penjara!`; }
+        else { stayedInJail = true; notice += ` Masih dalam Penjara.`; }
+      } else if (isDoubleSix) {
+        p.doubleSixCount = (p.doubleSixCount || 0) + 1;
+        if (p.doubleSixCount >= 3) {
+          p.position = 10; p.inJail = true; p.doubleSixCount = 0; wentToJail = true;
+          notice += ` 😱 Nombor kawin 3 kali berturut-turut -> Masuk Penjara!`;
+        } else {
+          notice += ` 🎲 Nombor kawin (${d1}+${d2})! Boleh baling lagi!`;
+        }
+      } else {
+        p.doubleSixCount = 0;
+      }
+
+      if (!stayedInJail && !wentToJail) {
+        if (startTile + total >= 40) {
+          p.laps = (p.laps || 0) + 1;
+          p.cash += r.salary;
+          notice += ` Tiba/Melepasi MULA (+Gaji RM ${r.salary.toLocaleString()})!`;
+        }
+        p.position = (startTile + total) % 40;
+        const tile = r.properties[p.position];
+
+        if (tile.type === 'TAX') {
+          p.cash -= tile.rent; r.jackpot += tile.rent;
+          notice += ` Bayar ${tile.name} RM ${tile.rent}.`;
+        } else if (tile.type === 'FREE' && r.jackpot > 0) {
+          p.cash += r.jackpot; notice += ` Menang Tabung Parkir RM ${r.jackpot}!`; r.jackpot = 0;
+        } else if (tile.type === 'GOTOJAIL') {
+          p.position = 10; p.inJail = true; p.doubleSixCount = 0; notice += ` Terus ke Penjara!`;
+        } else if (tile.type === 'CHANCE' || tile.type === 'CHEST') {
+          const deck = tile.type === 'CHANCE' ? CARDS_CHANCE : CARDS_CHEST;
+          const card = deck[Math.floor(Math.random() * deck.length)];
+          notice += ` Kad ${tile.name}: "${card.text}"`;
+          if (card.amount) p.cash += card.amount;
+          if (card.moveTo !== undefined) { p.position = card.moveTo; if (card.moveTo === 0) { p.laps++; p.cash += r.salary; } }
+          if (card.jail) { p.position = 10; p.inJail = true; p.doubleSixCount = 0; }
+        } else if (['PROP', 'STATION', 'UTILITY'].includes(tile.type) && tile.ownerId && tile.ownerId !== p.uid) {
+          const owner = r.players[tile.ownerId];
+          if (owner && !owner.bankrupt && !tile.mortgaged) {
+            const mult = tile.houses > 0 ? (1 + tile.houses * 1.5) : 1;
+            const rentDue = Math.round(tile.rent * mult);
+            p.cash -= rentDue; owner.cash += rentDue;
+            notice += ` Bayar sewa RM ${rentDue} kepada ${owner.name}.`;
+          }
+        }
+
+        if (p.cash < 0) {
+          p.bankrupt = true;
+          Object.values(r.properties).forEach(pr => { if (pr.ownerId === p.uid) { pr.ownerId = ''; pr.houses = 0; } });
+          notice += ` ${p.name} MUFLIS!`;
+        }
+
+        const alive = Object.values(r.players).filter(x => !x.bankrupt);
+        if (alive.length === 1) { r.status = 'FINISHED'; r.winner = alive[0].name; notice = `🏆 ${r.winner} MENANG!`; }
+
+        r.hasRolled = !(isDoubleSix && !p.inJail && !p.bankrupt && r.status === 'ACTIVE');
+      }
+
+      r.hasRolled = !(isDoubleSix && !p.inJail && !p.bankrupt);
+
+      r.lastEvent = {
+        ts: Date.now(),
+        uid: p.uid,
+        name: p.name,
+        d1, d2,
+        startTile,
+        steps: (stayedInJail || wentToJail) ? 0 : total,
+        landedTile: p.position,
+        stayedInJail,
+        wentToJail,
+        notice
+      };
+
+      db.ref('rooms/' + currentRoomId).set(r);
+    }
+
+    function actionPayFine() {
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const p = r.players[currentUser.uid];
+      if (!p.inJail || p.cash < JAIL_FINE) return;
+      p.cash -= JAIL_FINE; p.inJail = false; p.doubleSixCount = 0; r.jackpot += JAIL_FINE;
+      SFX.buy();
+      db.ref('rooms/' + currentRoomId).set(r);
+      showToast('Anda bebas dari Penjara! Sila baling dadu.');
+    }
+
+    function actionBuy() {
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const p = r.players[currentUser.uid];
+      const tile = r.properties[p.position];
+      if ((p.laps || 0) < 1) { showToast('Pusingan 1 belum boleh beli hartanah!'); return; }
+      if (tile.ownerId || p.cash < tile.price) return;
+      p.cash -= tile.price; tile.ownerId = p.uid;
+      SFX.buy();
+      r.lastCelebration = {
+      ts: Date.now(),
+      type: 'BUY',
+      playerName: p.name,
+      text: `telah membeli geran ${tile.name} (RM ${tile.price.toLocaleString()})!`
+      };
+      db.ref('rooms/' + currentRoomId).set(r);
+      showToast(`Berjaya membeli ${tile.name}!`);
+    }
+
+    function actionBuild() {
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const p = r.players[currentUser.uid];
+      const tile = r.properties[p.position];
+      if (tile.ownerId !== p.uid || tile.houses >= 5 || p.cash < tile.houseCost) return;
+      if (!ownsFullColorSet(r.properties, p.uid, tile.group)) { showToast('Perlu lengkapkan semua tanah sama warna dahulu!'); return; }
+      if (tile.houses === 4 && !canUpgradeToHotel(r.properties, p.uid, tile.group)) { showToast('Semua tanah warna ini mesti cukup 4 rumah dahulu!'); return; }
+      p.cash -= tile.houseCost; tile.houses += 1;
+      SFX.build();
+      const isHotel = (tile.houses === 5);
+      r.lastCelebration = {
+      ts: Date.now(),
+      type: isHotel ? 'HOTEL' : 'HOUSE',
+      playerName: p.name,
+      text: `telah membina ${isHotel ? 'HOTEL' : 'Rumah #' + tile.houses} di ${tile.name}!`
+      };
+      db.ref('rooms/' + currentRoomId).set(r);
+      showToast(`Berjaya bina ${tile.houses === 5 ? 'HOTEL' : 'Rumah'} di ${tile.name}!`);
+    }
+
+    function actionEnd() {
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const p = r.players[currentUser.uid];
+      p.doubleSixCount = 0;
+      let next = (r.currentTurnIdx + 1) % r.turnOrder.length;
+      let guard = 0;
+      while (r.players[r.turnOrder[next]].bankrupt && guard < r.turnOrder.length) {
+        next = (next + 1) % r.turnOrder.length; guard++;
+      }
+      r.currentTurnIdx = next;
+      r.hasRolled = false;
+      r.turnStartTime = Date.now();
+      db.ref('rooms/' + currentRoomId).set(r);
+    }
+
+    /* =====================================================================
+       5. ANIMASI DADU, LOMPATAN & PAPARAN UI
+       ===================================================================== */
+    const DICE_ROTATIONS = { 1:{x:0,y:0}, 2:{x:0,y:-90}, 3:{x:-90,y:0}, 4:{x:90,y:0}, 5:{x:0,y:90}, 6:{x:0,y:180} };
+
+    function handleSyncedEvent(r, ev) {
+      SFX.diceRoll();
+      document.getElementById('dice-roller-name').innerText = `🎲 ${ev.name} membaling dadu...`;
+      document.getElementById('dice-result-text').innerText = '...';
+      document.getElementById('die-1').classList.add('spinning');
+      document.getElementById('die-2').classList.add('spinning');
+      document.getElementById('dice-modal').style.display = 'flex';
+
+      setTimeout(() => {
+        const d1 = document.getElementById('die-1'), d2 = document.getElementById('die-2');
+        d1.classList.remove('spinning'); d2.classList.remove('spinning');
+        const r1 = DICE_ROTATIONS[ev.d1], r2 = DICE_ROTATIONS[ev.d2];
+        void d1.offsetWidth;
+        d1.style.transform = `rotateX(${r1.x+720}deg) rotateY(${r1.y+720}deg)`;
+        d2.style.transform = `rotateX(${r2.x+720}deg) rotateY(${r2.y+720}deg)`;
+        setTimeout(() => {
+          SFX.diceLand();
+          document.getElementById('dice-result-text').innerText = `${ev.d1} + ${ev.d2} = ${ev.d1 + ev.d2}`;
+        }, 550);
+        setTimeout(() => {
+          document.getElementById('dice-modal').style.display = 'none';
+          d1.style.transform = ''; d2.style.transform = '';
+          const pIdx = r.turnOrder.indexOf(ev.uid);
+          animatePawnHops(ev.uid, pIdx, ev.startTile, ev.steps, () => {
+            showLandingPopup(r, ev);
+          });
+        }, 1450);
+      }, 650);
+    }
+
+    /* === JANA PAPARAN KAD SURAT HAKMILIK / TITLE DEED === */
+    function getDeedRentSchedule(prop) {
+      const base = prop.rent || 100;
+      return {
+        land1: base,
+        land2: base * 2,
+        land3: base * 3,
+        house1: Math.round((base * 5.2) / 10) * 10,
+        house2: Math.round((base * 15.5) / 10) * 10,
+        house3: Math.round((base * 45) / 10) * 10,
+        house4: Math.round((base * 65) / 10) * 10,
+        hotel:  Math.round((base * 80) / 10) * 10
+      };
+    }
+
+    function buildTitleDeedHTML(prop, roomData) {
+      const hexColor = typeof prop.group === 'number'
+        ? '#' + prop.group.toString(16).padStart(6, '0')
+        : (prop.group || '#0ea5e9');
+
+      const ownerName = (prop.ownerId && roomData && roomData.players && roomData.players[prop.ownerId])
+        ? roomData.players[prop.ownerId].name
+        : 'Bank (Belum Dimiliki)';
+
+      const mortgageVal = Math.round((prop.price || 0) / 2);
+
+      // Kira bilangan tanah dalam set warna yang sama dimiliki pemilik (untuk serlahkan baris aktif)
+      let ownedInGroup = 0;
+      if (prop.ownerId && roomData && roomData.properties) {
+        ownedInGroup = Object.values(roomData.properties).filter(
+          x => x.type === 'PROP' && x.group === prop.group && x.ownerId === prop.ownerId
+        ).length;
+      }
+
+      const h = prop.houses || 0;
+      let rowsHtml = '';
+
+      if (prop.type === 'PROP') {
+        const s = getDeedRentSchedule(prop);
+        const rows = [
+          { label: '1 Tanah / Land',   val: s.land1,  active: prop.ownerId && h === 0 && ownedInGroup === 1 },
+          { label: '2 Tanah / Land',   val: s.land2,  active: prop.ownerId && h === 0 && ownedInGroup === 2 },
+          { label: '3 Tanah / Land',   val: s.land3,  active: prop.ownerId && h === 0 && ownedInGroup >= 3 },
+          { label: '1 Rumah / House',  val: s.house1, active: h === 1 },
+          { label: '2 Rumah / Houses', val: s.house2, active: h === 2 },
+          { label: '3 Rumah / Houses', val: s.house3, active: h === 3 },
+          { label: '4 Rumah / Houses', val: s.house4, active: h === 4 },
+          { label: 'Hotel',            val: s.hotel,  active: h === 5 }
+        ];
+        rowsHtml = rows.map(r => `
+          <tr class="${r.active ? 'active-tier' : ''}">
+            <td>${r.label}</td>
+            <td>RM ${r.val.toLocaleString()}</td>
+          </tr>
+        `).join('');
+      } else {
+        // Untuk Stesen / Utiliti
+        rowsHtml = `
+          <tr class="active-tier">
+            <td>Sewa Asas / Base Rent</td>
+            <td>RM ${(prop.rent || 0).toLocaleString()}</td>
+          </tr>
+        `;
+      }
+
+      return `
+        <div class="deed-card">
+          <div class="deed-header" style="background:${hexColor};">
+            <div class="deed-city">${escapeHtml(prop.name)}</div>
+            <div class="deed-sub">Pemilik: ${escapeHtml(ownerName)}</div>
+          </div>
+          <div class="deed-body">
+            <div class="deed-rent-title">SEWA / RENT</div>
+            <table class="deed-table">
+              <tbody>${rowsHtml}</tbody>
+            </table>
+            <div class="deed-meta">
+              <span>Harga: RM ${(prop.price || 0).toLocaleString()}</span>
+              ${prop.houseCost ? `<span>Bina: RM ${prop.houseCost.toLocaleString()}</span>` : ''}
+              <span>Gadai: RM ${mortgageVal.toLocaleString()}</span>
+            </div>
+          </div>
+          <div class="deed-footer">
+            <span>SURAT HAKMILIK / TITLE DEED</span>
+            <span>#${prop.idx}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function showLandingPopup(r, ev) {
+      const tile = r.properties[ev.landedTile];
+      const p = r.players[ev.uid];
+      const isMe = (ev.uid === currentUser.uid);
+      let bg = tile.group || '#334155', icon = '📍', actions = `<button class="btn-end" onclick="closeLanding()">Tutup</button>`;
+
+      // Jika mendarat di petak Hartanah, Stesen atau Utiliti -> Papar Kad Surat Hakmilik Rasmi
+      if (['PROP', 'STATION', 'UTILITY'].includes(tile.type)) {
+        if (!tile.ownerId && isMe && (p.laps || 0) >= 1 && p.cash >= tile.price) {
+          actions = `<button class="btn-buy" onclick="closeLanding(); actionBuy();">🏠 Beli (RM ${tile.price.toLocaleString()})</button><button class="btn-end" onclick="closeLanding()">Langkau</button>`;
+        }
+
+        document.getElementById('landing-card-content').innerHTML = `
+          <div style="padding:12px 12px 14px; background:#0f172a;">
+            ${buildTitleDeedHTML(tile, r)}
+            <div class="landing-desc" style="margin:12px 4px 10px;">${ev.notice}</div>
+            <div class="landing-actions">${actions}</div>
+          </div>`;
+      } else {
+        // Petak lain (Cukai, Nasib, Tabung, Penjara, Mula)
+        if (tile.type === 'TAX') { bg = '#475569'; icon = '🧾'; }
+        else if (tile.type === 'CHANCE') { bg = '#ea580c'; icon = '❓'; }
+        else if (tile.type === 'CHEST') { bg = '#0284c7'; icon = '🎁'; }
+
+        document.getElementById('landing-card-content').innerHTML = `
+          <div class="landing-banner" style="background:${bg};">
+            <div class="landing-icon">${icon}</div>
+            <div class="landing-title">${tile.name}</div>
+          </div>
+          <div class="landing-body">
+            <div class="landing-desc">${ev.notice}</div>
+            <div class="landing-actions">${actions}</div>
+          </div>`;
+      }
+
+      document.getElementById('landing-modal').style.display = 'flex';
+      if (!isMe) setTimeout(closeLanding, 2800);
+    }
+    function closeLanding() { document.getElementById('landing-modal').style.display = 'none'; }
+
+    function renderGameUI(r) {
+      document.getElementById('room-title-hud').innerText = `🎲 ${r.name}`;
+      document.getElementById('jackpot-box').innerText = `Tabung: RM ${r.jackpot.toLocaleString()} | Gaji: RM ${r.salary.toLocaleString()}`;
+
+      // Banner Menunggu
+      const waitEl = document.getElementById('waiting-banner');
+      if (r.status === 'WAITING') {
+        waitEl.style.display = 'block';
+        const cnt = Object.keys(r.players || {}).length;
+        document.getElementById('wait-room-title').innerText = `${r.name} (${cnt}/${MAX_PLAYERS})`;
+        const isHost = (r.hostUid === currentUser.uid);
+        document.getElementById('btn-start-game').style.display = isHost ? 'inline-block' : 'none';
+        const hasMaya = r.players && r.players['bot_maya'];
+        document.getElementById('btn-add-maya').style.display = (isHost && !hasMaya && cnt < MAX_PLAYERS) ? 'inline-block' : 'none';
+      } else {
+        waitEl.style.display = 'none';
+      }
+
+      // Senarai Pemain
+      const turnUid = r.turnOrder[r.currentTurnIdx];
+      document.getElementById('players-list').innerHTML = r.turnOrder.map(uid => {
+        const p = r.players[uid];
+        return `<div class="player-row ${uid === turnUid ? 'active' : ''} ${p.bankrupt ? 'bankrupt' : ''}" style="border-left-color:${p.color}">
+          <div><span class="dot" style="background:${p.color}"></span><b>${escapeHtml(p.name)}</b><span class="rnd-tag">R${(p.laps||0)+1}</span>${p.inJail?' 🔒':''}</div>
+          <div class="cash">RM ${p.cash.toLocaleString()}</div>
+        </div>`;
+      }).join('');
+
+      sync3DObjects(r);
+
+      // Kawalan Butang (Hanya aktif bila giliran anda)
+      const isMyTurn = (r.status === 'ACTIVE' && turnUid === currentUser.uid);
+      const me = r.players[currentUser.uid];
+      const myTile = me ? r.properties[me.position] : null;
+
+      document.getElementById('btn-roll').disabled = !isMyTurn || r.hasRolled;
+      document.getElementById('btn-end').disabled = !isMyTurn || !r.hasRolled;
+
+      const fineBtn = document.getElementById('btn-fine');
+      fineBtn.style.display = (isMyTurn && me.inJail && !r.hasRolled) ? 'inline-flex' : 'none';
+
+      const canBuy = isMyTurn && (me.laps||0) >= 1 && myTile && ['PROP','STATION','UTILITY'].includes(myTile.type) && !myTile.ownerId && me.cash >= myTile.price;
+      document.getElementById('btn-buy').disabled = !canBuy;
+
+      const fullSet = myTile && ownsFullColorSet(r.properties, me.uid, myTile.group);
+      const hotelOk = myTile && ((myTile.houses < 4) || canUpgradeToHotel(r.properties, me.uid, myTile.group));
+      const canBuild = isMyTurn && myTile && myTile.type === 'PROP' && myTile.ownerId === me.uid && fullSet && hotelOk && myTile.houses < 5 && me.cash >= myTile.houseCost;
+      document.getElementById('btn-build').disabled = !canBuild;
+
+      // Semak jika ada tawaran jual beli geran untuk anda
+      const tModal = document.getElementById('trade-modal');
+      if (r.tradeOffer && r.tradeOffer.toUid === currentUser.uid) {
+        document.getElementById('trade-offer-desc').innerHTML =
+          `<b>${escapeHtml(r.tradeOffer.fromName)}</b> ingin menjual geran <b>${escapeHtml(r.tradeOffer.propName)}</b> kepada anda.`;
+        document.getElementById('trade-offer-price').innerText = `RM ${Number(r.tradeOffer.price).toLocaleString()}`;
+        tModal.style.display = 'flex';
+      } else {
+        tModal.style.display = 'none';
+      }
+
+      // Jika giliran Bot Maya, pemain manusia pertama (atau Hos manusia) akan gerakkan Bot
+      clearTimeout(window._mayaTimer);
+      const currentPlayer = r.players[turnUid];
+      const hostPlayer = r.players[r.hostUid];
+      const firstHumanUid = r.turnOrder.find(uid => r.players[uid] && !r.players[uid].isBot);
+      const botRunnerUid = (hostPlayer && !hostPlayer.isBot) ? r.hostUid : firstHumanUid;
+
+      if (r.status === 'ACTIVE' && currentPlayer && currentPlayer.isBot && botRunnerUid === currentUser.uid) {
+        window._mayaTimer = setTimeout(() => runBotMayaTurn(), 2000);
       }
     }
 
-    function toggleFullscreen() {
-      const docEl = document.documentElement;
-      const isFull = document.fullscreenElement || document.webkitFullscreenElement;
-      if (!isFull) {
-        if (docEl.requestFullscreen) docEl.requestFullscreen().catch(() => {});
-        else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+    /* === GERAN TANAH (DENGAN GADAI, TEBUS & JUAL KE PEMAIN) === */
+    let deedUid = '';
+    function openDeeds(uid) {
+      if (!currentRoomData) return;
+      deedUid = uid || currentUser.uid;
+      document.getElementById('deeds-tabs').innerHTML = currentRoomData.turnOrder.map(id => {
+        const p = currentRoomData.players[id];
+        return `<button class="deed-tab ${id===deedUid?'active':''}" onclick="openDeeds('${id}')">${escapeHtml(p.name)}</button>`;
+      }).join('');
+
+      const isMine = (deedUid === currentUser.uid);
+      const owned = Object.values(currentRoomData.properties).filter(pr => pr.ownerId === deedUid);
+
+      document.getElementById('deeds-grid').innerHTML = owned.length ? owned.map(pr => {
+        const rent = pr.mortgaged ? 0 : Math.round(pr.rent * (pr.houses > 0 ? 1 + pr.houses * 1.5 : 1));
+        const mortgageVal = Math.round(pr.price * 0.5);
+        const redeemVal = Math.round(pr.price * 0.55);
+
+        let actionBtns = '';
+        if (isMine && currentRoomData.status === 'ACTIVE') {
+          const mBtn = pr.mortgaged
+            ? `<button class="btn-buy" onclick="unmortgageProperty(${pr.idx})">🔓 Tebus RM ${redeemVal}</button>`
+            : `<button class="btn-roll" onclick="mortgageProperty(${pr.idx})">🏦 Gadai RM ${mortgageVal}</button>`;
+          const sBtn = `<button class="btn-build" onclick="promptSellProperty(${pr.idx})">🤝 Jual</button>`;
+          actionBtns = `<div class="deed-actions">${mBtn}${sBtn}</div>`;
+        }
+
+        return `<div class="deed-card">
+          <div class="deed-banner" style="background:${pr.group}">${pr.name}</div>
+          <div class="deed-body">
+            <div class="deed-stat rent-now"><span>Sewa</span><span>RM ${rent}</span></div>
+            <div class="deed-stat"><span>Rumah</span><span>${pr.houses===5?'HOTEL':pr.houses}</span></div>
+            ${pr.mortgaged ? '<div class="mortgaged-badge">DIGADAI (TIADA SEWA)</div>' : ''}
+            ${actionBtns}
+          </div>
+        </div>`;
+      }).join('') : `<div style="grid-column:1/-1; text-align:center; padding:24px; color:#94a3b8;">Tiada hartanah lagi.</div>`;
+      document.getElementById('deeds-modal').style.display = 'flex';
+    }
+    function closeDeeds() { document.getElementById('deeds-modal').style.display = 'none'; }
+
+    function mortgageProperty(idx) {
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const p = r.players[currentUser.uid];
+      const tile = r.properties[idx];
+      if (!tile || tile.ownerId !== p.uid || tile.mortgaged) return;
+      if (tile.houses > 0) { showToast('Tidak boleh gadai tanah yang masih ada rumah/hotel!'); return; }
+
+      const val = Math.round(tile.price * 0.5);
+      tile.mortgaged = true;
+      p.cash += val;
+      SFX.buy();
+      db.ref('rooms/' + currentRoomId).set(r).then(() => {
+        showToast(`🏦 ${tile.name} digadai! Anda terima RM ${val.toLocaleString()}.`);
+        openDeeds(currentUser.uid);
+      });
+    }
+
+    function unmortgageProperty(idx) {
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const p = r.players[currentUser.uid];
+      const tile = r.properties[idx];
+      if (!tile || tile.ownerId !== p.uid || !tile.mortgaged) return;
+
+      const cost = Math.round(tile.price * 0.55);
+      if (p.cash < cost) { showToast(`Tunai tidak cukup! Perlukan RM ${cost.toLocaleString()}.`); return; }
+
+      tile.mortgaged = false;
+      p.cash -= cost;
+      SFX.buy();
+      db.ref('rooms/' + currentRoomId).set(r).then(() => {
+        showToast(`🔓 ${tile.name} berjaya ditebus (RM ${cost.toLocaleString()})!`);
+        openDeeds(currentUser.uid);
+      });
+    }
+
+    function promptSellProperty(idx) {
+      const tile = currentRoomData.properties[idx];
+      if (!tile || tile.ownerId !== currentUser.uid) return;
+      if (tile.houses > 0) { showToast('Tidak boleh jual tanah yang masih ada rumah/hotel!'); return; }
+
+      const others = currentRoomData.turnOrder
+        .filter(id => id !== currentUser.uid && !currentRoomData.players[id].bankrupt)
+        .map((id, i) => ({ num: i + 1, uid: id, name: currentRoomData.players[id].name }));
+
+      if (!others.length) { showToast('Tiada pemain lain untuk ditawarkan.'); return; }
+
+      const listText = others.map(o => `${o.num}. ${o.name}`).join('\n');
+      const pick = prompt(`Pilih nombor pemain untuk jual ${tile.name}:\n${listText}`, '1');
+      if (!pick) return;
+      const target = others.find(o => String(o.num) === pick.trim());
+      if (!target) { showToast('Pilihan pemain tidak sah.'); return; }
+
+      const priceStr = prompt(`Masukkan harga jualan ${tile.name} kepada ${target.name} (RM):`, tile.price);
+      const price = Number(priceStr);
+      if (!price || price <= 0) { showToast('Harga tidak sah.'); return; }
+
+      db.ref('rooms/' + currentRoomId + '/tradeOffer').set({
+        fromUid: currentUser.uid,
+        fromName: currentUser.nickname,
+        toUid: target.uid,
+        toName: target.name,
+        propIdx: idx,
+        propName: tile.name,
+        price: price,
+        ts: Date.now()
+      }).then(() => {
+        closeDeeds();
+        showToast(`🤝 Tawaran jual ${tile.name} (RM ${price.toLocaleString()}) dihantar kepada ${target.name}!`);
+      });
+    }
+
+    function respondTradeOffer(accept) {
+      const offer = currentRoomData && currentRoomData.tradeOffer;
+      if (!offer || offer.toUid !== currentUser.uid) return;
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+
+      if (accept) {
+        const buyer = r.players[offer.toUid];
+        const seller = r.players[offer.fromUid];
+        const tile = r.properties[offer.propIdx];
+        if (!buyer || !seller || !tile || tile.ownerId !== seller.uid) {
+          delete r.tradeOffer;
+          db.ref('rooms/' + currentRoomId).set(r);
+          return;
+        }
+        if (buyer.cash < offer.price) {
+          showToast('Tunai anda tidak mencukupi untuk membeli geran ini!');
+          return;
+        }
+        buyer.cash -= offer.price;
+        seller.cash += offer.price;
+        tile.ownerId = buyer.uid;
+        SFX.buy();
+        showToast(`✅ Anda kini pemilik sah ${tile.name}!`);
       } else {
-        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        showToast('❌ Tawaran geran ditolak.');
+      }
+
+      delete r.tradeOffer;
+      document.getElementById('trade-modal').style.display = 'none';
+      db.ref('rooms/' + currentRoomId).set(r);
+    }
+
+    /* =====================================================================
+       6. ENJIN THREE.JS (PAPAN 3D & LOMPATAN)
+       ===================================================================== */
+    let scene, camera, renderer, controls, tilesBuilt = false, activeHop = null;
+    let pawnMeshes = {}, buildingMeshes = [];
+
+    function init3D() {
+      const c = document.getElementById('canvas-container');
+      scene = new THREE.Scene(); scene.background = new THREE.Color(0x0f172a);
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      c.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true; controls.maxPolarAngle = Math.PI / 2.15;
+      applyResponsiveCamera();
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+      const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(12, 24, 10); scene.add(dl);
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.5, 13.2), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+      base.position.y = -0.3; scene.add(base);
+      const centerPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(9.8, 9.8),
+        new THREE.MeshStandardMaterial({ map: makeCenterBoardTex(), roughness: 0.45, metalness: 0.15 })
+      );
+      centerPlane.rotation.x = -Math.PI / 2; centerPlane.position.y = -0.04; scene.add(centerPlane);
+
+      BOARD_DATA.forEach(prop => {
+        const pos = getTileCoords(prop.idx);
+
+        // Tentukan arah putaran mengikut 4 sisi papan (menghadap ke luar)
+        let rotY = 0;
+        if (prop.idx > 10 && prop.idx < 20) rotY = -Math.PI / 2;      // Sisi Kiri
+        else if (prop.idx >= 20 && prop.idx <= 30) rotY = Math.PI;    // Sisi Atas
+        else if (prop.idx > 30) rotY = Math.PI / 2;                   // Sisi Kanan
+
+        const tileGroup = new THREE.Group();
+        tileGroup.position.set(pos.x, 0, pos.z);
+        tileGroup.rotation.y = rotY;
+
+        const tile = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.16, 1.08), [
+          new THREE.MeshStandardMaterial({ color: 0x94a3b8 }), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }),
+          new THREE.MeshStandardMaterial({ map: makeTileTex(prop) }),
+          new THREE.MeshStandardMaterial({ color: 0x475569 }), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }), new THREE.MeshStandardMaterial({ color: 0x94a3b8 })
+        ]);
+        tileGroup.add(tile);
+
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.05, 0.22), new THREE.MeshStandardMaterial({ color: prop.group }));
+        strip.position.set(0, 0.1, -0.42);
+        tileGroup.add(strip);
+
+        scene.add(tileGroup);
+
+        // Tambah mercu tanda 3D mini untuk lokasi ikonik
+        addIconicLandmark3D(prop, pos);
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+      animate();
+    }
+
+    function applyResponsiveCamera() {
+      const p = window.innerHeight > window.innerWidth;
+      camera.position.set(0, p ? 25 : 17, p ? 22 : 17);
+      controls.target.set(0, 0, p ? 1.2 : 0); controls.update();
+    }
+    function resetCamera() { applyResponsiveCamera(); }
+
+    function getTileCoords(idx) {
+      const s = 1.15, h = 5 * s;
+      if (idx <= 10) return { x: h - idx * s, z: h };
+      if (idx <= 20) return { x: -h, z: h - (idx - 10) * s };
+      if (idx <= 30) return { x: -h + (idx - 20) * s, z: -h };
+      return { x: h, z: -h + (idx - 30) * s };
+    }
+
+    function getPawnWorldPos(tileIdx, pIdx) {
+      const pos = getTileCoords(tileIdx);
+      const angle = (pIdx / 6) * Math.PI * 2;
+      return new THREE.Vector3(pos.x + Math.cos(angle) * 0.24, 0.08, pos.z + Math.sin(angle) * 0.24);
+    }
+
+    function makeTex(text, bg, fg) {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+      const ctx = cv.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, 246, 246);
+      ctx.fillStyle = fg; ctx.font = 'bold 28px Segoe UI'; ctx.textAlign = 'center';
+      let y = 110; text.split(' ').forEach(w => { ctx.fillText(w, 128, y); y += 34; });
+      return new THREE.CanvasTexture(cv);
+    }
+
+    function makeCenterBoardTex() {
+      const cv = document.createElement('canvas');
+      cv.width = 1024;
+      cv.height = 1024;
+      const ctx = cv.getContext('2d');
+
+      // 1. Latar belakang gradien hijau zamrud premium
+      const grad = ctx.createRadialGradient(512, 512, 80, 512, 512, 720);
+      grad.addColorStop(0, '#166534');
+      grad.addColorStop(0.6, '#14532d');
+      grad.addColorStop(1, '#052e16');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      // 2. Corak jubin (tile) berlian / songket halus
+      const tileSize = 64;
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.10)';
+      ctx.lineWidth = 1.5;
+      for (let x = 0; x < 1024; x += tileSize) {
+        for (let y = 0; y < 1024; y += tileSize) {
+          // Garisan berlian
+          ctx.beginPath();
+          ctx.moveTo(x + tileSize / 2, y);
+          ctx.lineTo(x + tileSize, y + tileSize / 2);
+          ctx.lineTo(x + tileSize / 2, y + tileSize);
+          ctx.lineTo(x, y + tileSize / 2);
+          ctx.closePath();
+          ctx.stroke();
+
+          // Titik emas kecil di tengah setiap jubin
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
+          ctx.beginPath();
+          ctx.arc(x + tileSize / 2, y + tileSize / 2, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 3. Bingkai emas berganda di sekeliling papan tengah
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(26, 26, 972, 972);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(44, 44, 936, 936);
+
+      // 4. Slot Kad Nasib (Atas Kiri) & Kad Keputusan (Bawah Kanan)
+      function drawCardSlot(cx, cy, angle, label, color) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.28)';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.fillRect(-130, -75, 260, 150);
+        ctx.strokeRect(-130, -75, 260, 150);
+        ctx.fillStyle = color;
+        ctx.font = 'bold 26px Segoe UI';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, 0, 10);
+        ctx.restore();
+      }
+      drawCardSlot(255, 255, -Math.PI / 4, '❓ KAD NASIB', '#fb923c');
+      drawCardSlot(769, 769, -Math.PI / 4, '🎁 KEPUTUSAN', '#38bdf8');
+
+      // 5. Logo Tengah SAIDINA 3D MALAYSIA (Timbul Emas)
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 8;
+
+      // Reben latar logo
+      ctx.fillStyle = 'rgba(5, 46, 22, 0.85)';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.roundRect(182, 392, 660, 240, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      // Tajuk utama
+      const textGrad = ctx.createLinearGradient(0, 420, 0, 560);
+      textGrad.addColorStop(0, '#fef08a');
+      textGrad.addColorStop(0.5, '#fbbf24');
+      textGrad.addColorStop(1, '#d97706');
+      ctx.fillStyle = textGrad;
+      ctx.font = '900 92px Segoe UI';
+      ctx.textAlign = 'center';
+      ctx.fillText('SAIDINA 3D', 512, 515);
+
+      // Subtajuk
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 34px Segoe UI';
+      ctx.fillText('★  EDISI MALAYSIA  ★', 512, 582);
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(cv);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    const TILE_ICONS = {
+      0:'🏁', 1:'🌾', 2:'🎁', 3:'⛰️', 4:'🧾', 5:'🚆', 6:'🪁', 7:'❓', 8:'🐢', 9:'🏖️',
+      10:'🔒', 11:'🏛️', 12:'⚡', 13:'🏰', 14:'⛵', 15:'✈️', 16:'☕', 17:'🎁', 18:'🌳', 19:'🍓',
+      20:'🅿️', 21:'🌉', 22:'❓', 23:'⛴️', 24:'🦅', 25:'🚢', 26:'🕌', 27:'🏢', 28:'💧', 29:'🏙️',
+      30:'🚔', 31:'👑', 32:'🐱', 33:'🎁', 34:'🏔️', 35:'🛣️', 36:'❓', 37:'🕌', 38:'💎', 39:'🗼'
+    };
+
+    function makeTileTex(prop) {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+      const ctx = cv.getContext('2d');
+
+      // Latar belakang & bingkai
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, 246, 246);
+
+      // Jalur warna di atas petak
+      ctx.fillStyle = prop.group || '#334155';
+      ctx.fillRect(10, 10, 236, 46);
+
+      // Ikon / Logo ikonik setempat
+      ctx.font = '68px Segoe UI Emoji, Apple Color Emoji, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(TILE_ICONS[prop.idx] || '📍', 128, 126);
+
+      // Nama Bandar / Petak
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px Segoe UI';
+      const words = prop.name.split(' ');
+      let y = words.length > 1 ? 168 : 182;
+      words.slice(0, 2).forEach(w => { ctx.fillText(w, 128, y); y += 28; });
+
+      // Papar harga jika hartanah
+      if (prop.price > 0) {
+        ctx.fillStyle = '#059669';
+        ctx.font = 'bold 24px Segoe UI';
+        ctx.fillText('RM ' + prop.price, 128, 234);
+      }
+      return new THREE.CanvasTexture(cv);
+    }
+
+    function addIconicLandmark3D(prop, pos) {
+      const g = new THREE.Group();
+      const ox = pos.x - 0.34, oz = pos.z + 0.34; // Letak di bucu supaya tidak halang token
+
+      if (prop.idx === 39) {
+        // Menara Berkembar KLCC
+        const mat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6, roughness: 0.2 });
+        const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.95, 8), mat); t1.position.set(-0.08, 0.55, 0);
+        const t2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.95, 8), mat); t2.position.set(0.08, 0.55, 0);
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.04), mat); bridge.position.set(0, 0.52, 0);
+        g.add(t1, t2, bridge);
+      } else if (prop.idx === 37 || prop.idx === 26) {
+        // Kubah Masjid (Putrajaya / Shah Alam)
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.24), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+        base.position.y = 0.16;
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: prop.idx === 37 ? 0xf472b6 : 0x3b82f6 }));
+        dome.position.y = 0.24;
+        g.add(base, dome);
+      } else if (prop.idx === 15) {
+        // Kapal Terbang Mini (KLIA)
+        const mat = new THREE.MeshStandardMaterial({ color: 0xf8fafc });
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.32, 8), mat); body.rotation.z = Math.PI / 2; body.position.y = 0.24;
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.34), new THREE.MeshStandardMaterial({ color: 0xef4444 })); wing.position.y = 0.24;
+        g.add(body, wing);
+      } else if (prop.idx === 12) {
+        // Menara Pylon TNB
+        const pylon = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.5, 4), new THREE.MeshStandardMaterial({ color: 0xf59e0b, wireframe: true }));
+        pylon.position.y = 0.33;
+        g.add(pylon);
+      } else if (prop.idx === 34) {
+        // Gunung Kinabalu (Kota Kinabalu)
+        const mtn = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 5), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+        mtn.position.y = 0.29;
+        g.add(mtn);
+      } else if (prop.idx === 10) {
+        // Jeriji Penjara
+        const barMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+        for (let i = -1; i <= 1; i++) {
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.36, 6), barMat);
+          bar.position.set(i * 0.08, 0.26, 0);
+          g.add(bar);
+        }
+      } else {
+        return;
+      }
+
+      g.position.set(ox, 0, oz);
+      scene.add(g);
+    }
+
+    function sync3DObjects(r) {
+      if (!scene) return;
+      // Buang token 3D pemain yang sudah Quit dari bilik
+      Object.keys(pawnMeshes).forEach(uid => {
+        if (!r.turnOrder || !r.turnOrder.includes(uid)) {
+          scene.remove(pawnMeshes[uid]);
+          delete pawnMeshes[uid];
+        }
+      });
+      r.turnOrder.forEach((uid, idx) => {
+        const p = r.players[uid];
+        if (!p) return;
+        if (!pawnMeshes[uid]) {
+          const g = new THREE.Group();
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.7, 16), new THREE.MeshStandardMaterial({ color: p.color }));
+          b.position.y = 0.42;
+          const h = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), new THREE.MeshStandardMaterial({ color: p.color }));
+          h.position.y = 0.85;
+          g.add(b, h); g.position.copy(getPawnWorldPos(p.position, idx)); scene.add(g);
+          pawnMeshes[uid] = g;
+        }
+        pawnMeshes[uid].visible = !p.bankrupt;
+
+        // Jangan paksa buah ke petak akhir semasa sedang melompat atau menunggu giliran lompatan event baru
+        const isHoppingThisPlayer = activeHop && activeHop.uid === uid;
+        const isPendingEventThisPlayer = r.lastEvent && r.lastEvent.uid === uid && r.lastEvent.ts >= lastEventTs;
+
+        if (!isHoppingThisPlayer && !isPendingEventThisPlayer) {
+          pawnMeshes[uid].userData.target = getPawnWorldPos(p.position, idx);
+        }
+      });
+
+      buildingMeshes.forEach(m => scene.remove(m)); buildingMeshes = [];
+      Object.values(r.properties).forEach(pr => {
+        if (pr.ownerId && r.players[pr.ownerId]) {
+          const pos = getTileCoords(pr.idx);
+          const flag = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.22, 12), new THREE.MeshStandardMaterial({ color: r.players[pr.ownerId].color }));
+          flag.position.set(pos.x + 0.35, 0.2, pos.z + 0.35); scene.add(flag); buildingMeshes.push(flag);
+          if (pr.houses === 5) {
+            const ht = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.45), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+            ht.position.set(pos.x, 0.36, pos.z - 0.32); scene.add(ht); buildingMeshes.push(ht);
+          } else {
+            for (let i = 0; i < pr.houses; i++) {
+              const hs = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+              hs.position.set(pos.x - 0.32 + i * 0.22, 0.22, pos.z - 0.35); scene.add(hs); buildingMeshes.push(hs);
+            }
+          }
+        }
+      });
+    }
+
+    function animatePawnHops(uid, pIdx, startTile, steps, cb) {
+      const m = pawnMeshes[uid];
+      if (!m || steps <= 0) { if (cb) cb(); return; }
+      const queue = []; for (let s = 1; s <= steps; s++) queue.push((startTile + s) % 40);
+      const next = queue.shift(); SFX.hop();
+      activeHop = { uid, pIdx, queue, startPos: m.position.clone(), endPos: getPawnWorldPos(next, pIdx), progress: 0, cb };
+    }
+
+    let autoFollowCam = true;
+    let hopSpeed = Number(localStorage.getItem('saidina3d_hop_speed')) || 0.05; // Lalai lebih santai (0.05)
+
+    function setHopSpeed(val) {
+      hopSpeed = Number(val) / 100; // Julat 0.02 (sangat perlahan) hingga 0.12 (laju)
+      localStorage.setItem('saidina3d_hop_speed', hopSpeed);
+    }
+    let camReturnFrames = 0;
+
+    function toggleFollowCam() {
+      autoFollowCam = !autoFollowCam;
+      const btn = document.getElementById('btn-cam-follow');
+      btn.classList.toggle('btn-active-toggle', autoFollowCam);
+      showToast(autoFollowCam ? '🎯 Kamera Auto-Fokus: AKTIF' : '🎥 Kamera Auto-Fokus: BEBAS');
+      if (!autoFollowCam) applyResponsiveCamera();
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+
+      if (activeHop) {
+        const m = pawnMeshes[activeHop.uid];
+        activeHop.progress += hopSpeed;
+        if (activeHop.progress >= 1) {
+          m.position.copy(activeHop.endPos);
+          if (activeHop.queue.length) {
+            const nxt = activeHop.queue.shift();
+            activeHop.startPos = activeHop.endPos.clone();
+            activeHop.endPos = getPawnWorldPos(nxt, activeHop.pIdx);
+            activeHop.progress = 0;
+            SFX.hop();
+          } else {
+            const done = activeHop.cb;
+            activeHop = null;
+            camReturnFrames = 45; // Kembali lembut ke paparan penuh selepas mendarat
+            if (done) done();
+          }
+        } else {
+          m.position.lerpVectors(activeHop.startPos, activeHop.endPos, activeHop.progress);
+          m.position.y = 0.08 + Math.sin(activeHop.progress * Math.PI) * 0.9;
+        }
+
+        // Kamera Auto-Fokus mengekori token yang sedang melompat
+        if (autoFollowCam && m) {
+          const focusPos = new THREE.Vector3(m.position.x, 0.5, m.position.z);
+          const camOffset = new THREE.Vector3(m.position.x * 1.45, 7.5, m.position.z * 1.45 + 4.5);
+          camera.position.lerp(camOffset, 0.08);
+          controls.target.lerp(focusPos, 0.12);
+        }
+      } else {
+        Object.values(pawnMeshes).forEach(m => {
+          if (m.userData.target) m.position.lerp(m.userData.target, 0.16);
+        });
+
+        // Kembali lembut ke sudut papan penuh selepas lompatan tamat
+        if (autoFollowCam && camReturnFrames > 0) {
+          const isPortrait = window.innerHeight > window.innerWidth;
+          const homeCam = new THREE.Vector3(0, isPortrait ? 25 : 17, isPortrait ? 22 : 17);
+          const homeTarget = new THREE.Vector3(0, 0, isPortrait ? 1.2 : 0);
+          camera.position.lerp(homeCam, 0.07);
+          controls.target.lerp(homeTarget, 0.07);
+          camReturnFrames--;
+        }
+      }
+      renderer.render(scene, camera);
+    }
+
+    /* === ENJIN PEMASA GILIRAN (30 SAAT) & QUICK EMOTES === */
+    const TURN_LIMIT_SEC = 30;
+    let turnTimerInterval = null;
+    let lastEmoteTs = 0;
+
+    function startTurnTimerLoop() {
+      stopTurnTimerLoop();
+      turnTimerInterval = setInterval(() => {
+        const pill = document.getElementById('turn-timer-pill');
+        if (!currentRoomData || currentRoomData.status !== 'ACTIVE') {
+          pill.style.display = 'none';
+          return;
+        }
+
+        const turnUid = currentRoomData.turnOrder[currentRoomData.currentTurnIdx];
+        const activeP = currentRoomData.players[turnUid];
+        if (!activeP || activeP.isBot) {
+          pill.style.display = 'none';
+          return;
+        }
+
+        const startTs = currentRoomData.turnStartTime || Date.now();
+        const elapsed = Math.floor((Date.now() - startTs) / 1000);
+        const rem = Math.max(0, TURN_LIMIT_SEC - elapsed);
+
+        pill.style.display = 'inline-flex';
+        pill.innerText = `⏳ ${activeP.name}: ${rem}s`;
+        pill.classList.toggle('urgent', rem <= 10);
+
+        // Auto-skip giliran apabila masa tamat (dijalankan oleh pemain aktif atau Hos jika AFK)
+        if (rem <= 0) {
+          if (turnUid === currentUser.uid) {
+            showToast('⏰ Masa tamat! Giliran diserahkan kepada pemain seterusnya.');
+            actionEnd();
+          } else if (currentRoomData.hostUid === currentUser.uid && elapsed >= TURN_LIMIT_SEC + 2) {
+            forceSkipTurn();
+          }
+        }
+      }, 1000);
+    }
+
+    function stopTurnTimerLoop() {
+      clearInterval(turnTimerInterval);
+      const pill = document.getElementById('turn-timer-pill');
+      if (pill) pill.style.display = 'none';
+    }
+
+    function forceSkipTurn() {
+      if (!currentRoomData || !currentRoomId) return;
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      let next = (r.currentTurnIdx + 1) % r.turnOrder.length;
+      let guard = 0;
+      while (r.players[r.turnOrder[next]].bankrupt && guard < r.turnOrder.length) {
+        next = (next + 1) % r.turnOrder.length; guard++;
+      }
+      r.currentTurnIdx = next;
+      r.hasRolled = false;
+      r.turnStartTime = Date.now();
+      db.ref('rooms/' + currentRoomId).set(r);
+    }
+
+    function toggleEmotePanel() {
+      const p = document.getElementById('emote-panel');
+      p.style.display = (p.style.display === 'flex') ? 'none' : 'flex';
+    }
+
+    function sendEmote(emoji) {
+      if (!currentRoomId || !currentUser) return;
+      document.getElementById('emote-panel').style.display = 'none';
+      db.ref('rooms/' + currentRoomId + '/lastEmote').set({
+        emoji,
+        name: currentUser.nickname,
+        ts: Date.now()
+      });
+    }
+
+    function spawnFloatingEmote(emoji, senderName) {
+      const el = document.createElement('div');
+      el.className = 'floating-emote';
+      // Posisi rawak mendatar (20% - 80% lebar skrin) supaya tak bertindih
+      el.style.left = (20 + Math.random() * 60) + '%';
+      el.innerHTML = `<div class="em-icon">${emoji}</div><div class="em-name">${escapeHtml(senderName)}</div>`;
+      document.body.appendChild(el);
+      SFX.tone(660, 0.08, 'sine', 0.09, 0);
+      setTimeout(() => el.remove(), 2700);
+    }
+
+    /* === MODAL PENGESAHAN KUSTOM === */
+    function openConfirmModal({ title = 'PENGESAHAN', desc = 'Adakah anda pasti?', icon = '⚠️', yesText = 'Ya, Teruskan', noText = 'Batal', danger = true, onConfirm }) {
+      const modal = document.getElementById('confirm-modal');
+      const banner = document.getElementById('confirm-banner');
+      const yesBtn = document.getElementById('confirm-yes-btn');
+      const noBtn = document.getElementById('confirm-no-btn');
+
+      document.getElementById('confirm-icon').innerText = icon;
+      document.getElementById('confirm-title').innerText = title;
+      document.getElementById('confirm-desc').innerHTML = desc;
+      yesBtn.innerText = yesText;
+      noBtn.innerText = noText;
+
+      banner.style.background = danger
+        ? 'linear-gradient(135deg,#dc2626,#991b1b)'
+        : 'linear-gradient(135deg,#0ea5e9,#0369a1)';
+
+      const close = () => { modal.style.display = 'none'; };
+
+      yesBtn.onclick = () => {
+        close();
+        if (typeof onConfirm === 'function') onConfirm();
+      };
+      noBtn.onclick = close;
+      modal.style.display = 'flex';
+    }
+
+    /* === ENJIN SAMBUTAN (KONFETI + BUNYI TEPUKAN APPLAUSE) === */
+    let lastCelebrationTs = Date.now();
+    let celebrationTimer = null;
+
+    function playApplauseSFX() {
+      if (typeof SFX === 'undefined' || SFX.muted) return;
+      SFX.init();
+      if (!SFX.ctx) return;
+      const ctx = SFX.ctx;
+      const now = ctx.currentTime;
+
+      // 1. Kord Fanfare ceria (C-E-G-C)
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+        SFX.tone(freq, 0.25, 'triangle', 0.12, i * 0.07);
+      });
+
+      // 2. Bunyi tepukan tangan (Applause) menggunakan bunyi putih bertapis secara rawak
+      for (let i = 0; i < 18; i++) {
+        const start = now + Math.random() * 1.4;
+        const dur = 0.04 + Math.random() * 0.04;
+        const bufSize = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let j = 0; j < bufSize; j++) {
+          data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (bufSize * 0.35));
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buf;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 900 + Math.random() * 1400;
+        filter.Q.value = 1.2;
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.14, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        noise.start(start);
       }
     }
+
+    function spawnConfetti(count = 42) {
+      const colors = ['#fbbf24', '#ef4444', '#22c55e', '#38bdf8', '#a855f7', '#f472b6'];
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement('div');
+        el.className = 'confetti-piece';
+        el.style.left = (Math.random() * 100) + 'vw';
+        el.style.background = colors[Math.floor(Math.random() * colors.length)];
+        el.style.animationDuration = (1.8 + Math.random() * 1.6) + 's';
+        el.style.animationDelay = (Math.random() * 0.4) + 's';
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3900);
+      }
+    }
+
+    function triggerCelebration(cel) {
+      const banner = document.getElementById('celebration-banner');
+      if (!banner || !cel) return;
+
+      let icon = '🎉', title = 'TAHNIAH!';
+      if (cel.type === 'BUY')   { icon = '🏡'; title = 'GERAN BAHARU DIMILIKI!'; }
+      if (cel.type === 'HOUSE') { icon = '🏠'; title = 'RUMAH BAHARU DIBINA!'; }
+      if (cel.type === 'HOTEL') { icon = '🏨'; title = 'HOTEL MEWAH DIBINA!'; }
+
+      banner.innerHTML = `
+        <div class="cel-icon">${icon}</div>
+        <div class="cel-title">${title}</div>
+        <div class="cel-sub"><b>${escapeHtml(cel.playerName)}</b> ${escapeHtml(cel.text)}</div>
+      `;
+      banner.classList.add('show');
+      playApplauseSFX();
+      spawnConfetti(cel.type === 'HOTEL' ? 65 : 40);
+
+      clearTimeout(celebrationTimer);
+      celebrationTimer = setTimeout(() => banner.classList.remove('show'), 3600);
+    }
+
+    /* === VOICE CHAT TERBINA DALAM (WEBRTC + FIREBASE) === */
+    let localStream = null;
+    let isMicOn = false;
+    const voicePeers = {};
+    const rtcConfig = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+    let voiceSignalRef = null;
+    let voiceMembersRef = null;
+
+    async function openVoiceRoom() {
+      if (!currentRoomId || !currentUser) return;
+      const btn = document.getElementById('btn-voice');
+
+      // Jika mic sedang hidup -> Matikan (Mute & Keluar Suara)
+      if (isMicOn) {
+        stopVoiceChat();
+        if (btn) { btn.innerText = '🎙️'; btn.style.background = ''; }
+        showToast('🔇 Mikrofon dimatikan.');
+        return;
+      }
+
+      // Hidupkan Mikrofon
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        isMicOn = true;
+        if (btn) { btn.innerText = '🔴 Mic'; btn.style.background = '#dc2626'; }
+        showToast('🎙️ Mikrofon AKTIF! Anda kini dalam saluran suara bilik.');
+
+        const myUid = currentUser.uid;
+        voiceMembersRef = db.ref(`room_voice/${currentRoomId}/members/${myUid}`);
+        voiceMembersRef.set({ name: currentUser.nickname, ts: Date.now() });
+        voiceMembersRef.onDisconnect().remove();
+
+        // Dengar isyarat WebRTC masuk untuk saya
+        voiceSignalRef = db.ref(`room_voice/${currentRoomId}/signals/${myUid}`);
+        voiceSignalRef.onDisconnect().remove();
+        voiceSignalRef.on('child_added', async (snap) => {
+          const data = snap.val();
+          snap.ref.remove();
+          if (!data || !data.from || data.from === myUid) return;
+
+          const pc = getOrCreatePeer(data.from);
+          if (data.type === 'offer') {
+            await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            db.ref(`room_voice/${currentRoomId}/signals/${data.from}`).push({
+              from: myUid, type: 'answer', sdp: pc.localDescription.toJSON()
+            });
+          } else if (data.type === 'answer') {
+            await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+          } else if (data.type === 'ice' && data.candidate) {
+            await pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => {});
+          }
+        });
+
+        // Sambung kepada pemain lain yang sudah hidupkan mic
+        const membersSnap = await db.ref(`room_voice/${currentRoomId}/members`).once('value');
+        const members = membersSnap.val() || {};
+        for (const peerUid of Object.keys(members)) {
+          if (peerUid === myUid) continue;
+          const pc = getOrCreatePeer(peerUid);
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          db.ref(`room_voice/${currentRoomId}/signals/${peerUid}`).push({
+            from: myUid, type: 'offer', sdp: pc.localDescription.toJSON()
+          });
+        }
+      } catch (err) {
+        showToast('❌ Akses mikrofon ditolak atau tidak disokong.');
+      }
+    }
+
+    function getOrCreatePeer(peerUid) {
+      if (voicePeers[peerUid]) return voicePeers[peerUid];
+      const pc = new RTCPeerConnection(rtcConfig);
+      voicePeers[peerUid] = pc;
+
+      if (localStream) {
+        localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+      }
+
+      pc.onicecandidate = (e) => {
+        if (e.candidate && currentRoomId) {
+          db.ref(`room_voice/${currentRoomId}/signals/${peerUid}`).push({
+            from: currentUser.uid, type: 'ice', candidate: e.candidate.toJSON()
+          });
+        }
+      };
+
+      pc.ontrack = (e) => {
+        let audio = document.getElementById('voice-audio-' + peerUid);
+        if (!audio) {
+          audio = document.createElement('audio');
+          audio.id = 'voice-audio-' + peerUid;
+          audio.autoplay = true;
+          document.body.appendChild(audio);
+        }
+        audio.srcObject = e.streams[0];
+      };
+
+      return pc;
+    }
+
+    function stopVoiceChat() {
+      isMicOn = false;
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+      }
+      Object.keys(voicePeers).forEach(uid => {
+        try { voicePeers[uid].close(); } catch (e) {}
+        delete voicePeers[uid];
+        const a = document.getElementById('voice-audio-' + uid);
+        if (a) a.remove();
+      });
+      if (voiceSignalRef) { voiceSignalRef.off(); voiceSignalRef.remove(); voiceSignalRef = null; }
+      if (voiceMembersRef) { voiceMembersRef.remove(); voiceMembersRef = null; }
+    }
+  
   </script>
 </body>
 </html>
