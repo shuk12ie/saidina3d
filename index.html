@@ -682,9 +682,14 @@
         <div class="panel-head">
           <h3>🏠 Bilik Aktif (Maksimum 6 Pemain)</h3>
         </div>
-        <div class="create-room-bar">
+        <div class="create-room-bar" style="flex-wrap:wrap;">
           <input type="text" id="new-room-name" placeholder="Nama Bilik Baru (cth: Bilik Pontian)" maxlength="24" />
-          <input type="number" id="new-room-salary" value="2000" min="500" step="500" style="max-width:100px;" title="Gaji MULA (RM)" />
+          <input type="number" id="new-room-salary" value="2000" min="500" step="500" style="max-width:95px;" title="Gaji MULA (RM)" />
+          <select id="room-go-bonus" title="Bonus Tepat Petak MULA" style="padding:8px 10px; border-radius:8px; background:#1e293b; color:#fbbf24; font-weight:700; border:1px solid #334155; font-size:13px;">
+            <option value="1">Mula: 1x</option>
+            <option value="2" selected>Mula: 2x (Double)</option>
+            <option value="3">Mula: 3x (Triple)</option>
+          </select>
           <button class="btn-buy" onclick="createRoom()">+ Cipta Bilik</button>
         </div>
         <div class="rooms-list" id="rooms-list">
@@ -1326,6 +1331,7 @@
       const salary = Math.max(500, Number(document.getElementById('new-room-salary').value) || 2000);
       const roomRef = db.ref('rooms').push();
       const roomId = roomRef.key;
+      const goBonusMult = parseInt(document.getElementById('room-go-bonus')?.value, 10) || 2;
 
       const initProps = {};
       BOARD_DATA.forEach(t => { initProps[t.idx] = { ...t, ownerId: '', houses: 0 }; });
@@ -1336,6 +1342,7 @@
         hostName: currentUser.nickname,
         status: 'WAITING',
         salary,
+        goBonusMult: goBonusMult,
         jackpot: 0,
         turnOrder: [currentUser.uid],
         currentTurnIdx: 0,
@@ -1674,7 +1681,16 @@
 
       // 3. Pergerakan & kesan petak wajib (Cukai, Tabung, Kad, Sewa)
       if (!stayedInJail && !wentToJail) {
-        if (startTile + total >= 40) { p.laps = (p.laps || 0) + 1; p.cash += r.salary; notice += ` +Gaji RM ${r.salary}!`; }
+        if (startTile + total >= 40) {
+          p.laps = (p.laps || 0) + 1;
+          const isExactStart = ((startTile + total) % 40 === 0);
+          const mult = isExactStart ? (r.goBonusMult || 1) : 1;
+          const earned = r.salary * mult;
+          p.cash += earned;
+          notice += isExactStart && mult > 1
+            ? ` 🎉 TEPAT PETAK MULA! +Gaji ${mult}x (RM ${earned.toLocaleString()})!`
+            : ` +Gaji RM ${earned.toLocaleString()}!`;
+        }
         p.position = (startTile + total) % 40;
         const tile = r.properties[p.position];
 
@@ -1833,8 +1849,13 @@
       if (!stayedInJail && !wentToJail) {
         if (startTile + total >= 40) {
           p.laps = (p.laps || 0) + 1;
-          p.cash += r.salary;
-          notice += ` Tiba/Melepasi MULA (+Gaji RM ${r.salary.toLocaleString()})!`;
+          const isExactStart = ((startTile + total) % 40 === 0);
+          const mult = isExactStart ? (r.goBonusMult || 1) : 1;
+          const earned = r.salary * mult;
+          p.cash += earned;
+          notice += isExactStart && mult > 1
+            ? ` 🎉 TEPAT PETAK MULA! +Gaji ${mult}x (RM ${earned.toLocaleString()})!`
+            : ` Tiba/Melepasi MULA (+Gaji RM ${earned.toLocaleString()})!`;
         }
         p.position = (startTile + total) % 40;
         const tile = r.properties[p.position];
