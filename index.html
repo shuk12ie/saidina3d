@@ -23,14 +23,15 @@
     html, body {
       width: 100%;
       height: 100%;
-      height: 100dvh;
       overflow: hidden;
       background-color: #020617;
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     }
+    /* Bekas utama yang mengikut saiz skrin sebenar yang boleh dilihat (tidak bertindih bar sistem) */
     .app-wrapper {
       position: fixed;
-      inset: 0;
+      top: 0;
+      left: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
@@ -45,47 +46,48 @@
       border: none;
       display: block;
     }
-    /* Bar Butang Terapung (Fullscreen & Install) */
+    /* Butang Terapung Boleh Heret (Draggable) supaya tidak menutup tajuk atas atau bar bawah */
     #top-action-bar {
       position: fixed;
-      top: 12px;
+      top: 52px;
       right: 12px;
       z-index: 9999;
       display: flex;
       align-items: center;
       gap: 6px;
+      touch-action: none;
     }
     .top-pill-btn {
       border-radius: 999px;
-      padding: 7px 13px;
-      font-size: 12px;
+      padding: 6px 12px;
+      font-size: 11px;
       font-weight: 800;
       cursor: pointer;
-      box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.55);
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       transition: transform 0.15s;
     }
     .top-pill-btn:active { transform: scale(0.95); }
     #btn-fullscreen {
-      background: rgba(15, 23, 42, 0.88);
+      background: rgba(15, 23, 42, 0.9);
       color: #fde68a;
-      border: 2px solid #fbbf24;
+      border: 1.5px solid #fbbf24;
     }
     #btn-install {
       background: linear-gradient(135deg, #fbbf24, #d97706);
       color: #0f172a;
-      border: 2px solid #fef08a;
+      border: 1.5px solid #fef08a;
     }
-    #btn-close-install {
-      background: rgba(15, 23, 42, 0.85);
+    #btn-close-bar {
+      background: rgba(15, 23, 42, 0.9);
       color: #cbd5e1;
-      border: 1px solid rgba(148, 163, 184, 0.4);
+      border: 1px solid rgba(148, 163, 184, 0.45);
       border-radius: 50%;
-      width: 26px;
-      height: 26px;
-      font-size: 12px;
+      width: 24px;
+      height: 24px;
+      font-size: 11px;
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -126,8 +128,8 @@
   <!-- Bar Butang Terapung: Fullscreen & Install -->
   <div id="top-action-bar">
     <button id="btn-fullscreen" class="top-pill-btn" onclick="toggleFullscreen()">⛶ Fullscreen</button>
-    <button id="btn-install" class="top-pill-btn" onclick="triggerInstall()">📲 Install App</button>
-    <button id="btn-close-install" onclick="document.getElementById('btn-install').style.display='none'; this.style.display='none';" title="Tutup Install">✕</button>
+    <button id="btn-install" class="top-pill-btn" onclick="triggerInstall()">📲 Install</button>
+    <button id="btn-close-bar" onclick="document.getElementById('top-action-bar').style.display='none'" title="Sembunyi Bar">✕</button>
   </div>
 
   <!-- Modal Panduan Manual (iOS / Safari) -->
@@ -143,7 +145,7 @@
     </div>
   </div>
 
-  <div class="app-wrapper">
+  <div class="app-wrapper" id="app-wrapper">
     <iframe
       src="https://script.google.com/macros/s/AKfycbwPhw6zpR4IraAGA8uwyc22RSRreA-Mg0Dp9QDPPiB3qMe7-v_bYgSReW1y5xpjajwWEw/exec"
       allow="autoplay; fullscreen"
@@ -152,15 +154,31 @@
   </div>
 
   <script>
+    // 1. Laraskan tinggi sebenar menggunakan visualViewport supaya tidak terpotong di atas/bawah mobile
+    function fitViewport() {
+      const wrapper = document.getElementById('app-wrapper');
+      if (!wrapper) return;
+      const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+      wrapper.style.height = vh + 'px';
+      wrapper.style.width = vw + 'px';
+    }
+    fitViewport();
+    window.addEventListener('resize', fitViewport);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', fitViewport);
+    }
+
+    // 2. Service Worker PWA
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('sw.js').catch(() => {});
       });
     }
 
+    // Sembunyikan butang Install jika sudah dibuka sebagai App (Standalone)
     if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
       document.getElementById('btn-install').style.display = 'none';
-      document.getElementById('btn-close-install').style.display = 'none';
     }
 
     let deferredPrompt = null;
@@ -175,7 +193,6 @@
         deferredPrompt.userChoice.then((choice) => {
           if (choice.outcome === 'accepted') {
             document.getElementById('btn-install').style.display = 'none';
-            document.getElementById('btn-close-install').style.display = 'none';
           }
           deferredPrompt = null;
         });
@@ -206,6 +223,7 @@
       const isFull = document.fullscreenElement || document.webkitFullscreenElement;
       const btn = document.getElementById('btn-fullscreen');
       if (btn) btn.innerText = isFull ? '⛶ Keluar' : '⛶ Fullscreen';
+      setTimeout(fitViewport, 150);
     }
     document.addEventListener('fullscreenchange', updateFsBtn);
     document.addEventListener('webkitfullscreenchange', updateFsBtn);
