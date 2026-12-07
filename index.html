@@ -532,6 +532,26 @@
       100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
     }
 
+    /* === PENUNJUK SUARA (VOICE RING) === */
+    .voice-speaking {
+      border-color: #22c55e !important;
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.55), 0 0 14px rgba(34, 197, 94, 0.85) !important;
+      animation: voicePulse 0.9s infinite ease-in-out;
+    }
+    @keyframes voicePulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+    .player-avatar-mini {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1.5px solid #fbbf24;
+      vertical-align: middle;
+      margin-right: 5px;
+    }
+
   </style>
 
   <!-- Three.js & Firebase Realtime Database SDK -->
@@ -1202,6 +1222,7 @@
           [currentUser.uid]: {
             uid: currentUser.uid,
             name: currentUser.nickname,
+            photoURL: currentUser.photoURL || '',
             color: PLAYER_COLORS[0],
             cash: STARTING_CASH,
             position: 0,
@@ -1245,6 +1266,7 @@
         updates['players/' + currentUser.uid] = {
           uid: currentUser.uid,
           name: currentUser.nickname,
+          photoURL: currentUser.photoURL || '',
           color: freeColor,
           cash: STARTING_CASH,
           position: 0,
@@ -2462,7 +2484,19 @@
           b.position.y = 0.42;
           const h = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), new THREE.MeshStandardMaterial({ color: p.color }));
           h.position.y = 0.85;
-          g.add(b, h); g.position.copy(getPawnWorldPos(p.position, idx)); scene.add(g);
+          g.add(b, h);
+
+          // Tambah Lencana Avatar Google / Huruf Awal terapung di atas kepala pion
+          if (typeof createPawnAvatarSprite === 'function') {
+            const colorHex = '#' + new THREE.Color(p.color).getHexString();
+            const badge = createPawnAvatarSprite(p, colorHex);
+            badge.scale.set(0.75, 0.75, 1);
+            badge.position.set(0, 1.55, 0);
+            g.add(badge);
+          }
+
+          g.position.copy(getPawnWorldPos(p.position, idx));
+          scene.add(g);
           pawnMeshes[uid] = g;
         }
         pawnMeshes[uid].visible = !p.bankrupt;
@@ -2951,6 +2985,7 @@
       // Hidupkan Mikrofon
       try {
         localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        monitorVoiceActivity(currentUser.uid, localStream);
         isMicOn = true;
         if (btn) { btn.innerText = '🔴 Mic'; btn.style.background = '#dc2626'; }
         showToast('🎙️ Mikrofon AKTIF! Anda kini dalam saluran suara bilik.');
@@ -3018,6 +3053,7 @@
       };
 
       pc.ontrack = (e) => {
+        monitorVoiceActivity(peerUid, e.streams[0]);
         let audio = document.getElementById('voice-audio-' + peerUid);
         if (!audio) {
           audio = document.createElement('audio');
@@ -3045,6 +3081,109 @@
       });
       if (voiceSignalRef) { voiceSignalRef.off(); voiceSignalRef.remove(); voiceSignalRef = null; }
       if (voiceMembersRef) { voiceMembersRef.remove(); voiceMembersRef = null; }
+    }
+
+    /* =====================================================================
+       NAIK TARAF 2: AVATAR GOOGLE DI ATAS PION 3D & PENUNJUK SUARA
+       ===================================================================== */
+    function createPawnAvatarSprite(player, borderColorHex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      const tex = new THREE.CanvasTexture(canvas);
+
+      function drawBadge(img) {
+        ctx.clearRect(0, 0, 128, 128);
+
+        // Bulatan latar & bingkai warna pion
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(64, 64, 54, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.clip();
+
+        if (img) {
+          ctx.drawImage(img, 10, 10, 108, 108);
+        } else {
+          // Lencana huruf awal / ikon Bot jika tiada gambar Google
+          ctx.fillStyle = borderColorHex || '#38bdf8';
+          ctx.fillRect(0, 0, 128, 128);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 54px Segoe UI, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const label = player.isBot ? '🤖' : (player.name || 'P').charAt(0).toUpperCase();
+          ctx.fillText(label, 64, 68);
+        }
+        ctx.restore();
+
+        // Gelung bingkai luar
+        ctx.beginPath();
+        ctx.arc(64, 64, 54, 0, Math.PI * 2);
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = borderColorHex || '#fbbf24';
+        ctx.stroke();
+
+        tex.needsUpdate = true;
+      }
+
+      // Lukis huruf awal dahulu sementara gambar dimuatkan
+      drawBadge(null);
+
+      if (player.photoURL) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => drawBadge(img);
+        img.src = player.photoURL;
+      }
+
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.15, 1.15, 1);
+      sprite.position.set(0, 2.15, 0); // Terapung tepat di atas kepala pion
+      sprite.name = 'avatarBadge';
+      return sprite;
+    }
+
+    // Pengesan aras suara masa nyata (menyala hijau bila bercakap)
+    const voiceAnalyzers = {};
+
+    function monitorVoiceActivity(uid, stream) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        if (voiceAnalyzers[uid]) clearInterval(voiceAnalyzers[uid]);
+
+        voiceAnalyzers[uid] = setInterval(() => {
+          analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          const avg = sum / data.length;
+          const isSpeaking = avg > 18; // Ambang suara bercakap
+
+          // Nyalakan kad pemain di HUD
+          const card = document.querySelector(`[data-player-uid="${uid}"]`);
+          if (card) card.classList.toggle('voice-speaking', isSpeaking);
+
+          // Besarkan sedikit lencana Avatar 3D di atas pion bila bercakap
+          if (typeof pawnMeshes !== 'undefined' && pawnMeshes[uid]) {
+            const badge = pawnMeshes[uid].getObjectByName('avatarBadge');
+            if (badge) {
+              const s = isSpeaking ? 1.45 : 1.15;
+              badge.scale.set(s, s, 1);
+            }
+          }
+        }, 140);
+      } catch (e) {}
     }
   
   </script>
