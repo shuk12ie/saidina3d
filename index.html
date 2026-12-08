@@ -686,6 +686,12 @@
       <h2>🎲 LOUNGE SAIDINA 3D</h2>
       <div style="display:flex; align-items:center; gap:8px;">
         <button class="btn-roll" style="padding:6px 12px; font-size:12px;" onclick="openLeaderboard()">🏆 Leaderboard</button>
+        <select id="pawn-shape-select" onchange="savePawnShape(this.value)" title="Pilih Bentuk Pion 3D" style="padding:6px 8px; border-radius:8px; background:#1e293b; color:#f8fafc; font-weight:700; border:1px solid #475569; font-size:12px;">
+        <option value="classic">♟️ Pion Klasik</option>
+        <option value="crown">👑 Mahkota</option>
+        <option value="car">🚗 Kereta</option>
+        <option value="rocket">🚀 Roket</option>
+        </select>
         <div class="user-pill" id="lounge-user-pill">Pemain</div>
       </div>
     </div>
@@ -823,6 +829,7 @@
         <button id="btn-mute" class="btn-sm" onclick="toggleMute()" title="Kesan Bunyi">🔊</button>
         <button class="btn-icon" id="btn-voice" onclick="openVoiceRoom()" title="Bilik Suara (Mic)">🎙️</button>
         <button class="btn-icon" id="btn-owner-labels" onclick="toggleOwnerLabels()" title="Papar / Sorok Nama Pemilik Geran">🏷️</button>
+        <button class="btn-icon" id="btn-night-mode" onclick="toggleNightMode()" title="Tukar Mod Siang / Malam Neon">🌙</button>
       </div>
     </div>
   </div>
@@ -1433,6 +1440,7 @@
             name: currentUser.nickname,
             photoURL: currentUser.photoURL || '',
             color: PLAYER_COLORS[0],
+            pawnShape: getMyPawnShape(),
             cash: startCash,
             position: 0,
             inJail: false,
@@ -1478,6 +1486,7 @@
           name: currentUser.nickname,
           photoURL: currentUser.photoURL || '',
           color: freeColor,
+          pawnShape: getMyPawnShape(),
           cash: STARTING_CASH * scale,
           position: 0,
           inJail: false,
@@ -2869,6 +2878,121 @@
       }
     }
 
+    /* === UPGRADE 5: MOD MALAM NEON & PILIHAN BENTUK PION 3D === */
+    let isNightMode = false;
+    let neonRingMesh = null;
+
+    function savePawnShape(shape) {
+      localStorage.setItem('saidina3d_pawn_shape', shape);
+      if (typeof showToast === 'function') showToast(`🎨 Bentuk pion ditukar kepada: ${shape.toUpperCase()}`);
+    }
+
+    function getMyPawnShape() {
+      return localStorage.getItem('saidina3d_pawn_shape') || 'classic';
+    }
+
+    function toggleNightMode() {
+      isNightMode = !isNightMode;
+      const btn = document.getElementById('btn-night-mode');
+      if (btn) {
+        btn.innerText = isNightMode ? '☀️' : '🌙';
+        btn.style.background = isNightMode ? '#6d28d9' : '';
+        btn.style.boxShadow = isNightMode ? '0 0 12px rgba(168, 85, 247, 0.85)' : '';
+      }
+
+      if (typeof scene !== 'undefined' && scene) {
+        // Tukar warna langit/latar 3D
+        scene.background = new THREE.Color(isNightMode ? 0x050816 : 0x0f172a);
+
+        // Laras pencahayaan sedia ada dalam scene
+        scene.traverse(obj => {
+          if (obj.isAmbientLight) {
+            obj.intensity = isNightMode ? 0.35 : 0.75;
+            obj.color.setHex(isNightMode ? 0x6366f1 : 0xffffff);
+          } else if (obj.isDirectionalLight) {
+            obj.intensity = isNightMode ? 0.65 : 0.95;
+            obj.color.setHex(isNightMode ? 0x38bdf8 : 0xffffff);
+          }
+        });
+
+        // Tambah / sorok bingkai cahaya neon di sekeliling papan
+        if (isNightMode) {
+          if (!neonRingMesh) {
+            const ringGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(11.4, 0.16, 11.4));
+            const ringMat = new THREE.LineBasicMaterial({ color: 0x38bdf8 });
+            neonRingMesh = new THREE.LineSegments(ringGeo, ringMat);
+            neonRingMesh.position.set(0, 0.08, 0);
+            scene.add(neonRingMesh);
+          }
+          neonRingMesh.visible = true;
+        } else if (neonRingMesh) {
+          neonRingMesh.visible = false;
+        }
+      }
+
+      if (typeof showToast === 'function') {
+        showToast(isNightMode ? '🌙 Mod Malam Neon DIAKTIFKAN!' : '☀️ Mod Siang dipulihkan.');
+      }
+    }
+
+    function buildCustomPawnMesh(shape, colorVal) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({
+        color: colorVal,
+        roughness: 0.3,
+        metalness: 0.25,
+        emissive: colorVal,
+        emissiveIntensity: 0.18
+      });
+
+      if (shape === 'crown') {
+        // Bentuk Mahkota
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.14, 16), mat);
+        base.position.y = 0.07;
+        group.add(base);
+        for (let i = 0; i < 5; i++) {
+          const ang = (i / 5) * Math.PI * 2;
+          const spike = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.22, 8), mat);
+          spike.position.set(Math.cos(ang) * 0.12, 0.23, Math.sin(ang) * 0.12);
+          group.add(spike);
+        }
+      } else if (shape === 'car') {
+        // Bentuk Kereta Mini
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.44), mat);
+        body.position.y = 0.11;
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.22), mat);
+        roof.position.set(0, 0.21, -0.02);
+        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827 });
+        [[-0.14, 0.13], [0.14, 0.13], [-0.14, -0.13], [0.14, -0.13]].forEach(([x, z]) => {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 10), wheelMat);
+          w.rotation.z = Math.PI / 2;
+          w.position.set(x, 0.06, z);
+          group.add(w);
+        });
+        group.add(body, roof);
+      } else if (shape === 'rocket') {
+        // Bentuk Roket
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.34, 12), mat);
+        body.position.y = 0.22;
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 12), mat);
+        nose.position.y = 0.48;
+        const fin1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.04), mat);
+        fin1.position.y = 0.1;
+        const fin2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.32), mat);
+        fin2.position.y = 0.1;
+        group.add(body, nose, fin1, fin2);
+      } else {
+        // Pion Klasik
+        const body = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 16), mat);
+        body.position.y = 0.21;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), mat);
+        head.position.y = 0.45;
+        group.add(body, head);
+      }
+
+      return group;
+    }
+
     function createOwnerLabelSprite(ownerName, colorVal) {
       const canvas = document.createElement('canvas');
       canvas.width = 256;
@@ -2918,18 +3042,27 @@
         if (!p) return;
         if (!pawnMeshes[uid]) {
           const g = new THREE.Group();
-          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.7, 16), new THREE.MeshStandardMaterial({ color: p.color }));
-          b.position.y = 0.42;
-          const h = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), new THREE.MeshStandardMaterial({ color: p.color }));
-          h.position.y = 0.85;
-          g.add(b, h);
+
+          // Bina bentuk pion 3D mengikut pilihan pemain (classic / crown / car / rocket)
+          if (typeof buildCustomPawnMesh === 'function') {
+            const pawnBody = buildCustomPawnMesh(p.pawnShape || 'classic', p.color);
+            pawnBody.scale.set(1.45, 1.45, 1.45);
+            pawnBody.position.y = 0.08;
+            g.add(pawnBody);
+          } else {
+            const b = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.7, 16), new THREE.MeshStandardMaterial({ color: p.color }));
+            b.position.y = 0.42;
+            const h = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), new THREE.MeshStandardMaterial({ color: p.color }));
+            h.position.y = 0.85;
+            g.add(b, h);
+          }
 
           // Tambah Lencana Avatar Google / Huruf Awal terapung di atas kepala pion
           if (typeof createPawnAvatarSprite === 'function') {
             const colorHex = '#' + new THREE.Color(p.color).getHexString();
             const badge = createPawnAvatarSprite(p, colorHex);
             badge.scale.set(0.75, 0.75, 1);
-            badge.position.set(0, 1.55, 0);
+            badge.position.set(0, 1.45, 0);
             g.add(badge);
           }
 
