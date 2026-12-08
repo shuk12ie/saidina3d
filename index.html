@@ -674,7 +674,10 @@
   <div id="screen-lounge">
     <div class="lounge-header">
       <h2>🎲 LOUNGE SAIDINA 3D</h2>
-      <div class="user-pill" id="lounge-user-pill">Pemain</div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button class="btn-roll" style="padding:6px 12px; font-size:12px;" onclick="openLeaderboard()">🏆 Leaderboard</button>
+        <div class="user-pill" id="lounge-user-pill">Pemain</div>
+      </div>
     </div>
     <div class="lounge-body">
       <!-- Panel Bilik Aktif -->
@@ -928,6 +931,19 @@
         <button id="btn-bid-5" onclick="placeAuctionBid(5)" style="padding:10px 6px; border-radius:10px; border:none; background:#9333ea; color:#fff; font-weight:800; font-size:12px; cursor:pointer;">+5x</button>
       </div>
       <div style="font-size:11px; color:#94a3b8;">Bidaan pada 5 saat terakhir akan menambah masa +6 saat.</div>
+    </div>
+  </div>
+
+  <!-- MODAL PAPAN PENDAHULU (LEADERBOARD) -->
+  <div id="leaderboard-modal" onclick="if(event.target===this) closeLeaderboard()" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,0.88); backdrop-filter:blur(6px); z-index:96; align-items:center; justify-content:center; padding:16px;">
+    <div style="background:#0f172a; border:2px solid #fbbf24; border-radius:18px; width:100%; max-width:440px; max-height:82vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,0.8);">
+      <div style="padding:14px 16px; background:#1e293b; border-bottom:1px solid rgba(255,255,255,0.1); display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="color:#fbbf24; font-size:16px;">🏆 PAPAN PENDAHULU SAIDINA 3D</h3>
+        <button class="btn-sm" onclick="closeLeaderboard()">✕ Tutup</button>
+      </div>
+      <div id="leaderboard-list" style="flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:8px;">
+        <div style="text-align:center; color:#94a3b8; padding:24px;">Memuatkan rekod...</div>
+      </div>
     </div>
   </div>
 
@@ -1875,8 +1891,9 @@
       // 3. Semak pemenang & tukar giliran
       const alive = Object.values(r.players).filter(x => !x.bankrupt);
       if (alive.length === 1) {
-        r.status = 'FINISHED';
-        r.winner = alive[0].name;
+      r.status = 'FINISHED';
+      r.winner = alive[0].name;
+      recordWinToLeaderboard(alive[0], r);
       } else if (isDoubleSix && !p.inJail && !p.bankrupt) {
         // Nombor kawin -> Maya dapat baling sekali lagi
         r.hasRolled = false;
@@ -1910,7 +1927,6 @@
 
     function actionRoll() {
 
-      
       if (!currentRoomData || currentRoomData.status !== 'ACTIVE') return;
       const turnUid = currentRoomData.turnOrder[currentRoomData.currentTurnIdx];
       if (turnUid !== currentUser.uid || currentRoomData.hasRolled) return;
@@ -1990,7 +2006,7 @@
         }
 
         const alive = Object.values(r.players).filter(x => !x.bankrupt);
-        if (alive.length === 1) { r.status = 'FINISHED'; r.winner = alive[0].name; notice = `🏆 ${r.winner} MENANG!`; }
+        if (alive.length === 1) { r.status = 'FINISHED'; r.winner = alive[0].name; recordWinToLeaderboard(alive[0], r); notice = `🏆 ${r.winner} MENANG!`; }
 
         r.hasRolled = !(isDoubleSix && !p.inJail && !p.bankrupt && r.status === 'ACTIVE');
       }
@@ -4233,6 +4249,87 @@
         text: msg,
         time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
       });
+    }
+
+    /* === SISTEM PAPAN PENDAHULU (LEADERBOARD) === */
+    function getPlayerRankBadge(wins) {
+      if (wins >= 20) return { label: '👑 Bilionair', color: '#f59e0b' };
+      if (wins >= 10) return { label: '💎 Taikun', color: '#38bdf8' };
+      if (wins >= 5)  return { label: '💰 Jutawan', color: '#22c55e' };
+      if (wins >= 2)  return { label: '🏢 Usahawan', color: '#a855f7' };
+      return { label: '🎲 Pemain Baru', color: '#94a3b8' };
+    }
+
+    function recordWinToLeaderboard(winner, r) {
+      if (!winner || !winner.uid || r.leaderboardRecorded) return;
+      r.leaderboardRecorded = true;
+
+      // Kira jumlah aset pemenang (Tunai + Harga Tanah + Rumah/Hotel)
+      let totalAssets = winner.cash || 0;
+      if (r.properties) {
+        Object.values(r.properties).forEach(pr => {
+          if (pr.ownerId === winner.uid) {
+            totalAssets += (pr.price || 0) + ((pr.houses || 0) * (pr.houseCost || 0));
+          }
+        });
+      }
+
+      const ref = db.ref('leaderboard/' + winner.uid);
+      ref.once('value').then(snap => {
+        const old = snap.val() || {};
+        ref.set({
+          uid: winner.uid,
+          name: winner.name || 'Pemain',
+          photoURL: winner.photoURL || old.photoURL || '',
+          wins: (old.wins || 0) + 1,
+          bestNetWorth: Math.max(old.bestNetWorth || 0, totalAssets),
+          lastWinAt: Date.now()
+        });
+      });
+    }
+
+    function openLeaderboard() {
+      const modal = document.getElementById('leaderboard-modal');
+      const listEl = document.getElementById('leaderboard-list');
+      modal.style.display = 'flex';
+      listEl.innerHTML = `<div style="text-align:center; color:#94a3b8; padding:24px;">Memuatkan rekod...</div>`;
+
+      db.ref('leaderboard').once('value').then(snap => {
+        const data = snap.val();
+        if (!data) {
+          listEl.innerHTML = `<div style="text-align:center; color:#64748b; padding:28px;">Belum ada rekod kemenangan lagi.<br>Jadilah juara pertama! 🏆</div>`;
+          return;
+        }
+
+        const sorted = Object.values(data)
+          .sort((a, b) => (b.wins - a.wins) || (b.bestNetWorth - a.bestNetWorth))
+          .slice(0, 20);
+
+        listEl.innerHTML = sorted.map((item, i) => {
+          const medal = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : `#${i + 1}`));
+          const rank = getPlayerRankBadge(item.wins || 0);
+          const isMe = currentUser && item.uid === currentUser.uid;
+          return `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:${isMe ? 'rgba(251,191,36,0.16)' : '#1e293b'}; border:1px solid ${isMe ? '#fbbf24' : 'rgba(255,255,255,0.08)'}; border-radius:12px; padding:10px 12px;">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                <div style="font-size:18px; font-weight:900; width:30px; text-align:center; flex-shrink:0;">${medal}</div>
+                <div style="min-width:0;">
+                  <div style="font-weight:800; font-size:14px; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.name)}</div>
+                  <div style="font-size:11px; color:${rank.color}; font-weight:700;">${rank.label}</div>
+                </div>
+              </div>
+              <div style="text-align:right; flex-shrink:0;">
+                <div style="font-weight:900; font-size:14px; color:#fbbf24;">🏆 ${item.wins || 0} Menang</div>
+                <div style="font-size:11px; color:#4ade80; font-weight:700;">Aset: RM ${(item.bestNetWorth || 0).toLocaleString()}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      });
+    }
+
+    function closeLeaderboard() {
+      document.getElementById('leaderboard-modal').style.display = 'none';
     }
 
     function respondBuyOffer(accepted) {
