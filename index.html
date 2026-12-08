@@ -899,6 +899,38 @@
     </div>
   </div>
 
+  <!-- MODAL ACARA AUTO LELONG -->
+  <div id="auction-modal" style="display:none; position:fixed; inset:0; background:rgba(2,6,23,0.88); z-index:95; align-items:center; justify-content:center; padding:16px;">
+    <div style="background:#0f172a; border:2px solid #f59e0b; border-radius:18px; width:100%; max-width:370px; padding:18px; color:#f8fafc; box-shadow:0 20px 50px rgba(0,0,0,0.8); text-align:center;">
+      <div style="font-size:18px; font-weight:900; color:#fbbf24; margin-bottom:6px;">🔨 ACARA AUTO LELONG!</div>
+      <div id="auc-prop-banner" style="padding:10px; border-radius:10px; font-weight:900; font-size:16px; color:#fff; margin-bottom:10px; text-shadow:0 1px 3px rgba(0,0,0,0.6);"></div>
+
+      <div style="display:flex; justify-content:space-between; background:#1e293b; padding:10px 14px; border-radius:10px; margin-bottom:10px; font-size:13px;">
+        <div>
+          <div style="color:#94a3b8; font-size:11px;">HARGA ASAL</div>
+          <div id="auc-base-price" style="font-weight:800; color:#cbd5e1;">RM 0</div>
+        </div>
+        <div>
+          <div style="color:#94a3b8; font-size:11px;">MASA TINGGAL</div>
+          <div id="auc-timer" style="font-weight:900; font-size:18px; color:#ef4444;">15s</div>
+        </div>
+      </div>
+
+      <div style="background:#1e293b; border:1px solid #334155; padding:12px; border-radius:12px; margin-bottom:14px;">
+        <div style="font-size:11px; color:#94a3b8; letter-spacing:0.5px;">BIDAAN TERTINGGI SEMASA</div>
+        <div id="auc-current-bid" style="font-size:24px; font-weight:900; color:#22c55e; margin:4px 0;">RM 0</div>
+        <div id="auc-highest-bidder" style="font-size:13px; color:#38bdf8; font-weight:700;">Belum ada pembida</div>
+      </div>
+
+      <div id="auc-bid-btns" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:8px;">
+        <button id="btn-bid-1" onclick="placeAuctionBid(1)" style="padding:10px 6px; border-radius:10px; border:none; background:#16a34a; color:#fff; font-weight:800; font-size:12px; cursor:pointer;">+1x</button>
+        <button id="btn-bid-2" onclick="placeAuctionBid(2)" style="padding:10px 6px; border-radius:10px; border:none; background:#0284c7; color:#fff; font-weight:800; font-size:12px; cursor:pointer;">+2x</button>
+        <button id="btn-bid-5" onclick="placeAuctionBid(5)" style="padding:10px 6px; border-radius:10px; border:none; background:#9333ea; color:#fff; font-weight:800; font-size:12px; cursor:pointer;">+5x</button>
+      </div>
+      <div style="font-size:11px; color:#94a3b8;">Bidaan pada 5 saat terakhir akan menambah masa +6 saat.</div>
+    </div>
+  </div>
+
   <!-- MODAL DADU 3D -->
   <div id="dice-modal">
     <div class="dice-tray">
@@ -2035,6 +2067,14 @@
     function actionEnd() {
       const r = JSON.parse(JSON.stringify(currentRoomData));
       const p = r.players[currentUser.uid];
+      // Semak jika pemain mendarat di tanah kosong (Pusingan 2+) tetapi tidak membeli -> Buka Auto Lelong!
+      const landedTile = r.properties[p.position];
+      if (!p.inJail && !p.bankrupt && (p.laps || 0) >= 1 && landedTile &&
+          ['PROP', 'STATION', 'UTILITY'].includes(landedTile.type) && !landedTile.ownerId) {
+        startPropertyAuction(r, landedTile.idx, false);
+        db.ref('rooms/' + currentRoomId).set(r);
+        return;
+      }
       p.doubleSixCount = 0;
       let next = (r.currentTurnIdx + 1) % r.turnOrder.length;
       let guard = 0;
@@ -2258,6 +2298,7 @@
       }).join('');
 
       sync3DObjects(r);
+      if (typeof renderAuctionUI === 'function') renderAuctionUI(r);
 
       // Kawalan Butang (Hanya aktif bila giliran anda)
       const isMyTurn = (r.status === 'ACTIVE' && turnUid === currentUser.uid);
@@ -2302,7 +2343,7 @@
       const firstHumanUid = r.turnOrder.find(uid => r.players[uid] && !r.players[uid].isBot);
       const botRunnerUid = (hostPlayer && !hostPlayer.isBot) ? r.hostUid : firstHumanUid;
 
-      if (r.status === 'ACTIVE' && currentPlayer && currentPlayer.isBot && botRunnerUid === currentUser.uid) {
+      if (r.status === 'ACTIVE' && !r.auction && currentPlayer && currentPlayer.isBot && botRunnerUid === currentUser.uid) {
         window._mayaTimer = setTimeout(() => runBotMayaTurn(), 2000);
       }
     }
@@ -3969,6 +4010,226 @@
       db.ref('room_chats/' + currentRoomId).push({
         uid: 'SYSTEM',
         name: '🤝 JUAL BELI',
+        text: msg,
+        time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
+      });
+    }
+
+    /* === SISTEM ACARA AUTO LELONG === */
+    let auctionTickInterval = null;
+
+    function startPropertyAuction(r, propIdx, isDoubleSix) {
+      const prop = r.properties[propIdx];
+      if (!prop || prop.ownerId) return false;
+
+      const scale = r.economyScale || 1;
+      const startBid = Math.round(prop.price * 0.5);
+      const step = Math.max(50 * scale, Math.round(prop.price * 0.1));
+
+      r.auction = {
+        propIdx: prop.idx,
+        propName: prop.name,
+        propGroup: prop.group || '#0284c7',
+        basePrice: prop.price,
+        currentBid: startBid,
+        minStep: step,
+        highestBidderUid: '',
+        highestBidderName: 'Belum ada pembida',
+        endTime: Date.now() + 15000,
+        isDoubleSix: !!isDoubleSix
+      };
+
+      db.ref('room_chats/' + currentRoomId).push({
+        uid: 'SYSTEM',
+        name: '🔨 LELONGAN',
+        text: `Lelongan dibuka untuk ${prop.name}! Harga buka: RM ${startBid.toLocaleString()}.`,
+        time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
+      });
+      return true;
+    }
+
+    function renderAuctionUI(r) {
+      const modal = document.getElementById('auction-modal');
+      if (!modal) return;
+
+      clearInterval(auctionTickInterval);
+
+      if (!r.auction) {
+        modal.style.display = 'none';
+        return;
+      }
+
+      const auc = r.auction;
+      const me = r.players[currentUser.uid];
+      const hexColor = typeof auc.propGroup === 'number'
+        ? '#' + auc.propGroup.toString(16).padStart(6, '0')
+        : (auc.propGroup || '#0284c7');
+
+      const banner = document.getElementById('auc-prop-banner');
+      banner.style.background = hexColor;
+      banner.innerText = auc.propName;
+
+      document.getElementById('auc-base-price').innerText = `RM ${Number(auc.basePrice).toLocaleString()}`;
+      document.getElementById('auc-current-bid').innerText = `RM ${Number(auc.currentBid).toLocaleString()}`;
+      document.getElementById('auc-highest-bidder').innerText = auc.highestBidderUid
+        ? `👑 ${auc.highestBidderName}`
+        : 'Belum ada pembida (Harga Buka)';
+
+      // Kira nilai bidaan seterusnya
+      const baseNext = auc.highestBidderUid ? auc.currentBid : (auc.currentBid - auc.minStep);
+      const b1 = baseNext + auc.minStep;
+      const b2 = baseNext + (auc.minStep * 2);
+      const b5 = baseNext + (auc.minStep * 5);
+
+      const isAlreadyTop = (auc.highestBidderUid === currentUser.uid);
+      const canBid = me && !me.bankrupt && !isAlreadyTop;
+
+      const btn1 = document.getElementById('btn-bid-1');
+      const btn2 = document.getElementById('btn-bid-2');
+      const btn5 = document.getElementById('btn-bid-5');
+
+      btn1.innerText = auc.highestBidderUid ? `+RM ${auc.minStep.toLocaleString()}` : `Bida RM ${b1.toLocaleString()}`;
+      btn2.innerText = `+RM ${(auc.minStep * 2).toLocaleString()}`;
+      btn5.innerText = `+RM ${(auc.minStep * 5).toLocaleString()}`;
+
+      btn1.disabled = !canBid || me.cash < b1;
+      btn2.disabled = !canBid || me.cash < b2;
+      btn5.disabled = !canBid || me.cash < b5;
+      btn1.style.opacity = btn1.disabled ? '0.45' : '1';
+      btn2.style.opacity = btn2.disabled ? '0.45' : '1';
+      btn5.style.opacity = btn5.disabled ? '0.45' : '1';
+
+      modal.style.display = 'flex';
+
+      // Penentu siapa yang uruskan tamat lelongan & bidaan Bot Maya (Hos atau manusia pertama)
+      const hostPlayer = r.players[r.hostUid];
+      const firstHumanUid = r.turnOrder.find(uid => r.players[uid] && !r.players[uid].isBot);
+      const runnerUid = (hostPlayer && !hostPlayer.isBot) ? r.hostUid : firstHumanUid;
+
+      const updateTick = () => {
+        if (!currentRoomData || !currentRoomData.auction) {
+          clearInterval(auctionTickInterval);
+          return;
+        }
+        const leftMs = currentRoomData.auction.endTime - Date.now();
+        const leftSec = Math.max(0, Math.ceil(leftMs / 1000));
+        document.getElementById('auc-timer').innerText = `${leftSec}s`;
+
+        // Bot Maya ikut membida jika harga masih di bawah 85% nilai asal
+        const bot = currentRoomData.players['bot_maya'];
+        if (runnerUid === currentUser.uid && bot && !bot.bankrupt && leftSec <= 12 && leftSec >= 3) {
+          const curAuc = currentRoomData.auction;
+          const botNextBid = curAuc.highestBidderUid ? (curAuc.currentBid + curAuc.minStep) : curAuc.currentBid;
+          const scale = currentRoomData.economyScale || 1;
+          if (curAuc.highestBidderUid !== 'bot_maya' &&
+              botNextBid <= Math.round(curAuc.basePrice * 0.85) &&
+              bot.cash - botNextBid >= 1500 * scale &&
+              Math.random() < 0.35) {
+            placeBotAuctionBid(bot, botNextBid);
+          }
+        }
+
+        if (leftMs <= 0) {
+          clearInterval(auctionTickInterval);
+          if (runnerUid === currentUser.uid) {
+            finalizeAuction();
+          }
+        }
+      };
+
+      updateTick();
+      auctionTickInterval = setInterval(updateTick, 500);
+    }
+
+    function placeAuctionBid(mult) {
+      if (!currentRoomData || !currentRoomId || !currentRoomData.auction) return;
+      const auc = currentRoomData.auction;
+      const me = currentRoomData.players[currentUser.uid];
+      if (!me || me.bankrupt || auc.highestBidderUid === currentUser.uid) return;
+
+      const baseNext = auc.highestBidderUid ? auc.currentBid : (auc.currentBid - auc.minStep);
+      const newBid = baseNext + (auc.minStep * mult);
+      if (me.cash < newBid) {
+        showToast('❌ Tunai anda tidak mencukupi!');
+        return;
+      }
+
+      const now = Date.now();
+      const newEndTime = (auc.endTime - now < 5000) ? (now + 6000) : auc.endTime;
+
+      db.ref(`rooms/${currentRoomId}/auction`).update({
+        currentBid: newBid,
+        highestBidderUid: currentUser.uid,
+        highestBidderName: me.name,
+        endTime: newEndTime
+      });
+    }
+
+    function placeBotAuctionBid(bot, newBid) {
+      if (!currentRoomData || !currentRoomId || !currentRoomData.auction) return;
+      const auc = currentRoomData.auction;
+      const now = Date.now();
+      const newEndTime = (auc.endTime - now < 5000) ? (now + 6000) : auc.endTime;
+
+      db.ref(`rooms/${currentRoomId}/auction`).update({
+        currentBid: newBid,
+        highestBidderUid: bot.uid,
+        highestBidderName: bot.name,
+        endTime: newEndTime
+      });
+    }
+
+    function finalizeAuction() {
+      if (!currentRoomData || !currentRoomId || !currentRoomData.auction) return;
+      const r = JSON.parse(JSON.stringify(currentRoomData));
+      const auc = r.auction;
+      const prop = r.properties[auc.propIdx];
+      let msg = '';
+
+      if (auc.highestBidderUid && r.players[auc.highestBidderUid] && prop && !prop.ownerId) {
+        const winner = r.players[auc.highestBidderUid];
+        if (winner.cash >= auc.currentBid) {
+          winner.cash -= auc.currentBid;
+          prop.ownerId = winner.uid;
+          msg = `🔨 TERJUAL! ${winner.name} memenangi lelongan ${prop.name} pada harga RM ${auc.currentBid.toLocaleString()}!`;
+          r.lastCelebration = {
+            ts: Date.now(),
+            type: 'BUY',
+            playerName: winner.name,
+            text: `memenangi lelongan ${prop.name} (RM ${auc.currentBid.toLocaleString()})!`
+          };
+        } else {
+          msg = `🔨 Lelongan ${prop.name} dibatalkan (tunai pembida tidak cukup).`;
+        }
+      } else {
+        msg = `🔨 Tiada pembida untuk ${auc.propName}. Tanah kekal milik Bank.`;
+      }
+
+      // Tamatkan lelongan & teruskan giliran pemain seterusnya
+      const isDoubleSix = auc.isDoubleSix;
+      delete r.auction;
+
+      const curP = r.players[r.turnOrder[r.currentTurnIdx]];
+      if (isDoubleSix && curP && !curP.inJail && !curP.bankrupt) {
+        r.hasRolled = false;
+      } else {
+        if (curP) curP.doubleSixCount = 0;
+        let next = (r.currentTurnIdx + 1) % r.turnOrder.length;
+        let guard = 0;
+        while (r.players[r.turnOrder[next]].bankrupt && guard < r.turnOrder.length) {
+          next = (next + 1) % r.turnOrder.length;
+          guard++;
+        }
+        r.currentTurnIdx = next;
+        r.hasRolled = false;
+      }
+
+      r.turnStartTime = Date.now();
+      db.ref('rooms/' + currentRoomId).set(r);
+
+      db.ref('room_chats/' + currentRoomId).push({
+        uid: 'SYSTEM',
+        name: '🔨 LELONGAN',
         text: msg,
         time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
       });
