@@ -2285,9 +2285,27 @@
     
     function closeLanding() { document.getElementById('landing-modal').style.display = 'none'; }
 
+    /* === FORMAT NOMBOR RINGKAS UNTUK MOD JUTAWAN (RM 15.0J / RM 500K) === */
+    function formatRM(val) {
+      const num = Number(val) || 0;
+      const abs = Math.abs(num);
+      const sign = num < 0 ? '-' : '';
+      if (abs >= 1_000_000_000) {
+        return `${sign}RM ${(abs / 1_000_000_000).toFixed(2).replace(/\.00$/, '')}B`;
+      }
+      if (abs >= 1_000_000) {
+        return `${sign}RM ${(abs / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}J`;
+      }
+      if (abs >= 100_000) {
+        return `${sign}RM ${(abs / 1_000).toFixed(0)}K`;
+      }
+      return `${sign}RM ${abs.toLocaleString()}`;
+    }
+
     function renderGameUI(r) {
       document.getElementById('room-title-hud').innerText = `🎲 ${r.name}`;
-      document.getElementById('jackpot-box').innerText = `Tabung: RM ${r.jackpot.toLocaleString()} | Gaji: RM ${r.salary.toLocaleString()}`;
+      const multTag = (r.goBonusMult && r.goBonusMult > 1) ? ` | Mula: ${r.goBonusMult}x` : '';
+      document.getElementById('jackpot-box').innerText = `Tabung: ${formatRM(r.jackpot)} | Gaji: ${formatRM(r.salary)}${multTag}`;
 
       // Banner Menunggu
       const waitEl = document.getElementById('waiting-banner');
@@ -2309,7 +2327,7 @@
         const p = r.players[uid];
         return `<div class="player-row ${uid === turnUid ? 'active' : ''} ${p.bankrupt ? 'bankrupt' : ''}" data-player-uid="${uid}" style="border-left-color:${p.color}">
           <div><span class="dot" style="background:${p.color}"></span><b>${escapeHtml(p.name)}</b><span class="rnd-tag">R${(p.laps||0)+1}</span>${p.inJail?' 🔒':''}</div>
-          <div class="cash">RM ${p.cash.toLocaleString()}</div>
+          <div class="cash" title="RM ${p.cash.toLocaleString()}">${formatRM(p.cash)}</div>
         </div>`;
       }).join('');
 
@@ -4320,7 +4338,7 @@
               </div>
               <div style="text-align:right; flex-shrink:0;">
                 <div style="font-weight:900; font-size:14px; color:#fbbf24;">🏆 ${item.wins || 0} Menang</div>
-                <div style="font-size:11px; color:#4ade80; font-weight:700;">Aset: RM ${(item.bestNetWorth || 0).toLocaleString()}</div>
+                <div style="font-size:11px; color:#4ade80; font-weight:700;" title="RM ${(item.bestNetWorth || 0).toLocaleString()}">Aset: ${formatRM(item.bestNetWorth || 0)}</div>
               </div>
             </div>
           `;
