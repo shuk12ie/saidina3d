@@ -703,6 +703,7 @@
         </div>
         <div class="create-room-bar" style="flex-wrap:wrap;">
           <input type="text" id="new-room-name" placeholder="Nama Bilik Baru (cth: Bilik Pontian)" maxlength="24" />
+          <input type="text" id="new-room-pin" maxlength="4" inputmode="numeric" placeholder="PIN (Pilihan)" title="Biarkan kosong untuk bilik awam, atau isi 4 angka untuk bilik peribadi" style="max-width:110px; text-align:center; letter-spacing:2px;" />
           <input type="number" id="new-room-salary" value="2000" min="500" step="500" style="max-width:95px;" title="Gaji MULA (RM)" />
           <select id="room-go-bonus" title="Bonus Tepat Petak MULA" style="padding:8px 10px; border-radius:8px; background:#1e293b; color:#fbbf24; font-weight:700; border:1px solid #334155; font-size:13px;">
             <option value="1">Mula: 1x</option>
@@ -747,8 +748,9 @@
     <!-- Banner Menunggu Pemain -->
     <div id="waiting-banner">
       <h3 id="wait-room-title">Bilik Menunggu</h3>
-      <p id="wait-room-desc">Menunggu pemain lain menyertai (2 - 6 pemain)...</p>
+      <p id="wait-room-desc">Menunggu pemain lain menyertai (2 - 4 pemain)...</p>
       <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+        <button id="btn-share-wa" class="btn-buy" onclick="shareRoomWhatsApp()">📲 Jemput WA</button>
         <button id="btn-add-maya" class="btn-build" onclick="addBotMaya()" style="display:none;">🤖 Tambah Bot Maya</button>
         <button id="btn-start-game" class="btn-roll" onclick="hostStartGame()" style="display:none;">🚀 Mula Permainan</button>
         <button class="btn-end" onclick="leaveRoom()">Keluar ke Lounge</button>
@@ -1325,13 +1327,14 @@
       document.getElementById('screen-lounge').style.display = 'flex';
       document.getElementById('lounge-user-pill').innerText = `👤 ${currentUser.nickname}`;
 
+      const shapeSel = document.getElementById('pawn-shape-select');
+      if (shapeSel && typeof getMyPawnShape === 'function') shapeSel.value = getMyPawnShape();
+
       listenLoungeRooms();
       listenLoungeChat();
+      checkInviteUrlAndJoin();
     }
 
-    /* =====================================================================
-       2. LOUNGE: SENARAI BILIK & CHATROOM LOUNGE
-       ===================================================================== */
     function listenLoungeRooms() {
       db.ref('rooms').off();
       db.ref('rooms').on('value', snap => {
@@ -1348,16 +1351,17 @@
           const isFull = count >= MAX_PLAYERS;
           const isPlaying = r.status === 'ACTIVE';
           const alreadyIn = r.players && r.players[currentUser.uid];
+          const lockIcon = r.pin ? '🔒 ' : '';
 
           let actionHtml = '';
           if (alreadyIn) {
             actionHtml = `<button class="btn-roll" onclick="joinRoom('${r.id}')">Masuk Semula</button>`;
           } else if (isFull) {
-            actionHtml = `<span class="badge-full">FULL (6/6)</span>`;
+            actionHtml = `<span class="badge-full">FULL (${MAX_PLAYERS}/${MAX_PLAYERS})</span>`;
           } else if (isPlaying) {
-            actionHtml = `<button class="btn-buy" onclick="joinRoom('${r.id}')">Sertai Bermain (${count}/6)</button>`;
+            actionHtml = `<button class="btn-buy" onclick="joinRoom('${r.id}')">Sertai Bermain (${count}/${MAX_PLAYERS})</button>`;
           } else {
-            actionHtml = `<button class="btn-buy" onclick="joinRoom('${r.id}')">Sertai (${count}/6)</button>`;
+            actionHtml = `<button class="btn-buy" onclick="joinRoom('${r.id}')">Sertai (${count}/${MAX_PLAYERS})</button>`;
           }
 
           const safeName = escapeHtml(r.name || r.id).replace(/'/g, "\\'");
@@ -1366,10 +1370,10 @@
           return `
             <div class="room-card">
               <div class="room-info">
-                <h4>${escapeHtml(r.name)}</h4>
+                <h4>${lockIcon}${escapeHtml(r.name)}</h4>
                 <div class="room-meta">
                   <span>👥 ${count}/${MAX_PLAYERS} Pemain</span>
-                  <span>💵 Gaji: RM ${(r.salary || 2000).toLocaleString()}</span>
+                  <span>💵 Gaji: ${formatRM(r.salary || 2000)}</span>
                   <span>👑 Hos: ${escapeHtml(r.hostName || '-')}</span>
                 </div>
               </div>
@@ -1399,6 +1403,7 @@
 
     function createRoom() {
       const name = document.getElementById('new-room-name').value.trim() || `Bilik ${currentUser.nickname}`;
+      const pin = (document.getElementById('new-room-pin')?.value || '').trim().replace(/\D/g, '').slice(0, 4);
       const scale = parseInt(document.getElementById('room-economy-scale')?.value, 10) || 1;
       const baseSalary = Math.max(500, Number(document.getElementById('new-room-salary').value) || 2000);
       const salary = baseSalary * scale;
@@ -1422,6 +1427,7 @@
 
       const roomData = {
         name,
+        pin,
         hostUid: currentUser.uid,
         hostName: currentUser.nickname,
         status: 'WAITING',
@@ -1454,6 +1460,7 @@
 
       roomRef.set(roomData).then(() => {
         document.getElementById('new-room-name').value = '';
+        if (document.getElementById('new-room-pin')) document.getElementById('new-room-pin').value = '';
         enterRoom(roomId);
       });
     }
@@ -1469,8 +1476,18 @@
           return;
         }
         const count = Object.keys(players).length;
-        if (count >= MAX_PLAYERS) { showToast('Bilik ini sudah FULL (6/6)!'); return; }
+        if (count >= MAX_PLAYERS) { showToast(`Bilik ini sudah FULL (${MAX_PLAYERS}/${MAX_PLAYERS})!`); return; }
         if (r.status === 'FINISHED') { showToast('Permainan dalam bilik ini sudah tamat.'); return; }
+
+        // Semak PIN jika bilik peribadi
+        if (r.pin && r.hostUid !== currentUser.uid) {
+          const enteredPin = prompt(`🔒 Bilik "${r.name}" adalah Bilik Peribadi.\nMasukkan PIN 4 angka untuk masuk:`);
+          if (enteredPin === null) return;
+          if (enteredPin.trim() !== String(r.pin)) {
+            showToast('❌ PIN salah! Akses ditolak.');
+            return;
+          }
+        }
 
         // Pilih warna yang belum digunakan
         const usedColors = Object.values(players).map(p => p.color);
@@ -1506,6 +1523,32 @@
           enterRoom(roomId);
         });
       });
+    }
+
+    /* === KONGSI WHATSAPP & AUTO-MASUK PAUTAN BILIK === */
+    function shareRoomWhatsApp() {
+      if (!currentRoomId || !currentRoomData) return;
+      const r = currentRoomData;
+      const baseUrl = window.location.origin + window.location.pathname;
+      const inviteUrl = `${baseUrl}?room=${encodeURIComponent(currentRoomId)}`;
+      const modText = (r.economyScale || 1) > 1 ? 'Mod Jutawan (x1,000)' : 'Mod Normal';
+      const pinText = r.pin ? `\n🔐 *PIN Bilik:* ${r.pin}` : '\n🔓 *Status:* Bilik Awam';
+
+      const msg = `🎲 *JOM MAIN SAIDINA 3D!*\n\n` +
+        `🏠 *Bilik:* ${r.name}\n` +
+        `💰 *Mod:* ${modText}${pinText}\n\n` +
+        `Klik pautan ini untuk terus masuk:\n${inviteUrl}`;
+
+      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    function checkInviteUrlAndJoin() {
+      const params = new URLSearchParams(window.location.search);
+      const inviteRoomId = params.get('room');
+      if (inviteRoomId && currentUser) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+        setTimeout(() => joinRoom(inviteRoomId), 500);
+      }
     }
 
     function listenLoungeChat() {
@@ -2049,13 +2092,12 @@
     }
 
     function actionPayFine() {
-
       const r = JSON.parse(JSON.stringify(currentRoomData));
       const scale = r.economyScale || 1;
       const jailFine = JAIL_FINE * scale;
       const p = r.players[currentUser.uid];
-      if (!p.inJail || p.cash < JAIL_FINE) return;
-      p.cash -= jailFine; p.inJail = false; p.doubleSixCount = 0; r.jackpot += JAIL_FINE;
+      if (!p.inJail || p.cash < jailFine) return;
+      p.cash -= jailFine; p.inJail = false; p.doubleSixCount = 0; r.jackpot += jailFine;
       SFX.buy();
       db.ref('rooms/' + currentRoomId).set(r);
       showToast('Anda bebas dari Penjara! Sila baling dadu.');
