@@ -642,6 +642,16 @@
       animation: confettiFall linear forwards;
     }
 
+    @keyframes timerPulse {
+      0%, 100% { transform: scale(1); background: rgba(220, 38, 38, 0.9); }
+      50% { transform: scale(1.06); background: rgba(239, 68, 68, 1); }
+    }
+    .timer-urgent {
+      animation: timerPulse 0.8s infinite;
+      color: #fff !important;
+      border-color: #fca5a5 !important;
+    }
+
   </style>
 
   <!-- Three.js & Firebase Realtime Database SDK -->
@@ -3197,15 +3207,17 @@
       renderer.render(scene, camera);
     }
 
-    /* === ENJIN PEMASA GILIRAN (60 SAAT + AUTO-PAUSE JUAL BELI) & QUICK EMOTES === */
-    const TURN_LIMIT_SEC = 60;
+    /* === ENJIN PEMASA GILIRAN (45 SAAT + AUTO-PAUSE LELONG/JUAL BELI + AUTO-BALING) & QUICK EMOTES === */
+    const TURN_LIMIT_SEC = 45;
     let turnTimerInterval = null;
     let lastEmoteTs = 0;
+    let lastAutoActionTs = 0;
 
     function startTurnTimerLoop() {
       stopTurnTimerLoop();
       turnTimerInterval = setInterval(() => {
         const pill = document.getElementById('turn-timer-pill');
+        if (!pill) return;
         if (!currentRoomData || currentRoomData.status !== 'ACTIVE') {
           pill.style.display = 'none';
           return;
@@ -3218,10 +3230,12 @@
           return;
         }
 
-        // Bekukan pemasa untuk semua pemain jika ada tawaran jual beli geran sedang menunggu jawapan
-        if (currentRoomData.tradeOffer) {
+        // Bekukan pemasa jika ada Lelongan atau Tawaran Jual Beli sedang berjalan
+        if (currentRoomData.auction || currentRoomData.tradeOffer) {
           pill.style.display = 'inline-flex';
-          pill.innerText = `⏸️ ${activeP.name}: Jual Beli...`;
+          pill.innerText = currentRoomData.auction
+            ? `⏸️ ${activeP.name}: Lelongan...`
+            : `⏸️ ${activeP.name}: Jual Beli...`;
           pill.classList.remove('urgent');
           return;
         }
@@ -3234,12 +3248,28 @@
         pill.innerText = `⏳ ${activeP.name}: ${rem}s`;
         pill.classList.toggle('urgent', rem <= 10);
 
-        // Auto-skip giliran apabila masa tamat (dijalankan oleh pemain aktif atau Hos jika AFK)
+        // Auto-Baling / Auto-Tamat apabila masa tamat
         if (rem <= 0) {
+          const now = Date.now();
+          if (now - lastAutoActionTs < 4000) return;
+
+          const hostPlayer = currentRoomData.players[currentRoomData.hostUid];
+          const firstHumanUid = currentRoomData.turnOrder.find(
+            uid => currentRoomData.players[uid] && !currentRoomData.players[uid].isBot
+          );
+          const fallbackRunnerUid = (hostPlayer && !hostPlayer.isBot) ? currentRoomData.hostUid : firstHumanUid;
+
           if (turnUid === currentUser.uid) {
-            showToast('⏰ Masa tamat! Giliran diserahkan kepada pemain seterusnya.');
-            actionEnd();
-          } else if (currentRoomData.hostUid === currentUser.uid && elapsed >= TURN_LIMIT_SEC + 3) {
+            lastAutoActionTs = now;
+            if (!currentRoomData.hasRolled) {
+              showToast('⏰ Masa tamat! Sistem Auto-Baling dadu anda.');
+              actionRoll();
+            } else {
+              showToast('⏰ Masa tamat! Giliran diserahkan kepada pemain seterusnya.');
+              actionEnd();
+            }
+          } else if (fallbackRunnerUid === currentUser.uid && elapsed >= TURN_LIMIT_SEC + 3) {
+            lastAutoActionTs = now;
             forceSkipTurn();
           }
         }
@@ -3255,15 +3285,25 @@
     function forceSkipTurn() {
       if (!currentRoomData || !currentRoomId) return;
       const r = JSON.parse(JSON.stringify(currentRoomData));
+      const afkPlayer = r.players[r.turnOrder[r.currentTurnIdx]];
+
       let next = (r.currentTurnIdx + 1) % r.turnOrder.length;
       let guard = 0;
       while (r.players[r.turnOrder[next]].bankrupt && guard < r.turnOrder.length) {
         next = (next + 1) % r.turnOrder.length; guard++;
       }
+      if (afkPlayer) afkPlayer.doubleSixCount = 0;
       r.currentTurnIdx = next;
       r.hasRolled = false;
       r.turnStartTime = Date.now();
       db.ref('rooms/' + currentRoomId).set(r);
+
+      db.ref('room_chats/' + currentRoomId).push({
+        uid: 'SYSTEM',
+        name: '⏱️ ANTI-AFK',
+        text: `Masa ${afkPlayer ? afkPlayer.name : 'pemain'} tamat (AFK). Giliran diteruskan.`,
+        time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })
+      });
     }
 
     function toggleEmotePanel() {
